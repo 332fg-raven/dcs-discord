@@ -1,0 +1,52 @@
+-- The DCS-Discord page under Options > Special.
+-- DCS binds widgets by name: <option in optionsDb.lua> followed by Checkbox.
+
+local LEFT = 56
+
+local function widget(type, skin, x, y, w, h, text)
+    return {
+        ["type"] = type,
+        ["skin"] = { ["params"] = { ["name"] = skin } },
+        ["params"] = {
+            ["bounds"] = { ["x"] = x, ["y"] = y, ["w"] = w, ["h"] = h },
+            ["enabled"] = true,
+            ["visible"] = true,
+            ["text"] = text or "",
+            ["tooltip"] = "",
+            ["tabOrder"] = 0,
+            ["zindex"] = 0,
+        },
+    }
+end
+
+local function checkbox(y, text)
+    return widget("CheckBox", "checkBoxSkin_options", LEFT, y, 500, 20, text)
+end
+
+local panel = widget("Panel", "panelSkin", 0, 0, 974, 600)
+panel["children"] = {
+    ["titleLabel"]      = widget("Static", "staticOptionsTitleSkin", LEFT, 30, 700, 24, "$DCSD_TITLE"),
+    ["enabledCheckbox"] = widget("CheckBox", "checkBoxSkin_options", LEFT, 80, 500, 20, "$DCSD_ENABLED"),
+    ["showSelfCheckbox"] = widget("CheckBox", "checkBoxSkin_options", LEFT, 110, 500, 20, "$DCSD_SHOW_SELF"),
+    ["showJoinLeaveCheckbox"] = widget("CheckBox", "checkBoxSkin_options", LEFT, 140, 500, 20, "$DCSD_JOIN_LEAVE"),
+    ["showChannelCheckbox"]   = widget("CheckBox", "checkBoxSkin_options", LEFT, 170, 500, 20, "$DCSD_CHANNEL"),
+    ["autoStartCheckbox"]     = widget("CheckBox", "checkBoxSkin_options", LEFT, 200, 500, 20, "$DCSD_AUTO_START"),
+    ["keysLabel"]             = widget("Static", "staticSkin2", LEFT, 250, 850, 24, "$DCSD_KEYS"),
+    ["keys2Label"]            = widget("Static", "staticSkin2", LEFT, 275, 850, 24, "$DCSD_KEYS_2"),
+}
+
+dialog = {
+    ["type"] = "Window",
+    ["skin"] = { ["params"] = { ["name"] = "windowSkin" } },
+    ["params"] = {
+        ["bounds"] = { ["x"] = 0, ["y"] = 0, ["w"] = 1135, ["h"] = 851 },
+        ["draggable"] = true,
+        ["enabled"] = true,
+        ["hasCursor"] = true,
+        ["lockFlow"] = false,
+        ["modal"] = false,
+        ["text"] = "dialog",
+        ["zOrder"] = 1,
+    },
+    ["children"] = { ["containerPlugin"] = panel },
+}

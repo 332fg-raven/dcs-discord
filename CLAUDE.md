@@ -1,0 +1,118 @@
+# DCS-Discord: notes for agents
+
+An in-game DCS World overlay that shows who is speaking in your Discord voice channel and switches
+channels from the cockpit. Windows only. GPL-3.0.
+
+```
+Discord desktop app <--named pipe (RPC)--> bridge (Python) <--UDP 127.0.0.1:7788--> DCS overlay (Lua)
+```
+
+The two halves share nothing but the UDP protocol and a few files written at install time.
+
+## Rules
+
+- **Never change `VERSION`.** The user sets it to match their commit messages. Build with what it
+  says. A new number merged into `main` also drafts a release.
+- After changing shipped code, rebuild the installer (`build.bat`) and say which version it is.
+- **Privacy:** who speaks, joins or leaves is never written to disk (`show(..., keep=False)`,
+  `PRIVATE_EVENTS`). The login token is never logged; `trace()` picks out only names and ids.
+- **Secrets:** never commit one. CI runs pull request code with no secrets and a read-only token;
+  see [doc/development.md](doc/development.md#secrets) before touching the workflows.
+- **Dependencies:** the bridge is standard library only (Win32 through `ctypes` and `_winapi`).
+  PyInstaller is a build-time tool, installed into `.build\venv`.
+- **Licence:** parts are adapted from DCS-SimpleRadio Standalone (GPL-3.0). Keep the attribution
+  comments.
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Tests (Python 3.9+, on Windows) | `py -m unittest discover` |
+| Console bridge from source | `dev-tools\start-bridge.bat` |
+| Overlay without Discord | `dev-tools\start-bridge.bat --demo` |
+| Tray app from source | `py bridge\app.py` |
+| Install the module into DCS | `py install.py` (`--dcs <folder>`, `--uninstall`) |
+| Build the installer into `dist\` | `build.bat` (needs Inno Setup 6) |
+
+DCS runs a *copy* of `dcs/` from Saved Games: reinstall and restart DCS to see a change. Only one tray
+app can run at a time. CI checks Lua syntax with `luac5.1 -p` on `.lua` and `.dlg` files; DCS runs
+Lua 5.1. Lua behaviour has no tests, so say when a change has not been tried in DCS.
+
+## Where things are
+
+| File | Does |
+|---|---|
+| `bridge/dcs_discord.py` | Core: login, voice channel state, UDP link, channel switching, main loop, `--demo` |
+| `bridge/discord_rpc.py` | Discord pipe client, overlapped I/O |
+| `bridge/app.py` | Tray app and log window; `--install-dcs` / `--uninstall-dcs` for the installer |
+| `bridge/tray.py` | Notification area icon (raw Win32) |
+| `bridge/channel_filter.py` | All of `settings.ini`: filters, colours, program options |
+| `bridge/dcs_module.py` | Finds DCS folders, copies or removes the module |
+| `bridge/log.py`, `bridge/version.py` | Log buffer and file; version string |
+| `dcs/Scripts/Hooks/DCS-Discord-hook.lua` | Loads the overlay into DCS's GUI environment |
+| `dcs/Mods/Services/DCS-Discord/` | `Scripts/` overlay and key bindings, `UI/`, `Options/`, `Input/`, `entry.lua` |
+| `installer/` | `build.ps1` (PyInstaller, then Inno Setup) and the `.iss` script |
+| `dev-tools/` | Batch files for running from source |
+| `.github/` | CI, release workflow, release notes script, PR template |
+
+## How it works
+
+**Bridge.** `run_bridge` reconnects forever and stops only when login fails, so the permission dialog
+is not repeated. `run_session` subscribes to the current channel's events, keeps a `VoiceChannel`
+model and sends the whole status after every change. It is event driven: it sleeps on the Discord
+pipe and the DCS socket together, waking otherwise only for the 0.5 s heartbeat. Do not add polling.
+The tray app runs this on a worker thread; only the Tk thread touches the window (`App.requests`).
+
+**UDP protocol.** JSON, one object per datagram.
+- Bridge to DCS: `speaking`, `self`, `notices`, `channel`, `members`, `prev`, `next`, `colors`.
+- DCS to bridge: `{"command": "next" | "prev"}`, sent to the address the status came from.
+
+A protocol change touches `DcsLink.send`, `run_demo`, `receive()` in the GameGUI script and
+`tests/test_bridge.py`. The installed module can be older or newer than the app, so check types and
+tolerate missing fields, as `receive()` does.
+
+**Overlay.** `onSimulationFrame` runs controls, receive, auto-start and paint inside one `pcall`; the
+first error disables the overlay and is logged once to `dcs.log`. It repaints only when the content
+changes. DCS destroys hidden windows, so hiding means sizing to zero.
+
+**Key bindings.** DCS does not tell Lua when a plugin command fires, so `DCS-Discord-Controls.lua`
+builds its own input layer from the player's bindings.
+
+**Channel switching.** Order is Discord's position number. Refused channels are tried last. A join is
+confirmed by asking where we are, as a refusal may not be an error. If `settings.ini` is broken, do
+not switch at all.
+
+**Settings.** `settings.ini` is in `%APPDATA%\DCS-Discord` for the installed app and in the repository
+root (ignored by git) from source. It is reread when used, so no restart. The shipped default,
+`settings.example.ini`, is entirely commented out, and an existing user file is not overwritten.
+
+**Version.** `VERSION` is the only source. Installing writes `version.lua` into the module;
+`build.ps1` writes `version.txt` (number and commit) into the app; the `.iss` script reads `VERSION`.
+`version.lua` and `app_path.lua` are generated, not in the repository.
+
+**Auto-start.** After 8 s without the bridge, the overlay opens the `dcs-discord:` link registered by
+setup, then falls back to the path in `app_path.lua`. An install from source has no `app_path.lua`.
+
+## Values that must match
+
+| Value | Places |
+|---|---|
+| Port 7788 | `ADDRESS` in `dcs_discord.py`, `PORT` in the GameGUI script |
+| Command numbers -9301 to -9303 | `Input/*/default.lua`, `COMMANDS` in `DCS-Discord-Controls.lua` |
+| An in-game option | `optionsDb.lua`, `options.dlg` (`<name>Checkbox`), `optionsData.lua` (label), `option("<name>")` |
+| Notice limit | `MAX_NOTICES` in `dcs_discord.py` and the GameGUI script |
+| Mutex name, AppUserModelID | `MUTEX`, `APP_ID` in `app.py`; `installer/DCS-Discord.iss` |
+| Files bundled into the app | `--add-data` in `build.ps1`, and the code reading them from `sys._MEIPASS` |
+| DCS folder detection | `find_profiles` in `dcs_module.py`, `FindDcsFolders` in the `.iss` script |
+
+## Conventions
+
+- Match the surrounding code: small functions, few comments that say *why*, lines up to about 110
+  characters, no frameworks.
+- Messages to the user go through `log.show`, in plain sentences that say what to do.
+- Tests use `TempDirTest` (`tests/support.py`) so they never read the developer's own `settings.ini`.
+- Behaviour a user can see is documented: update `doc/` (and `settings.example.ini`) with it. Keep the
+  README short.
+- Pull requests have a "Release note" section for players; labels `enhancement`, `bug` and
+  `skip-changelog` sort or hide it. `CHANGES.md` is generated by the release, not committed.
+- Commit titles have been `DCS-Discord version X.Y.Z` with a bullet list.

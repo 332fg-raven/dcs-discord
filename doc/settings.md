@@ -1,0 +1,49 @@
+# Settings
+
+[Back to the README](../README.md)
+
+## The file
+
+Choose **Settings** in the tray menu. The installed app keeps the file at
+`%APPDATA%\DCS-Discord\settings.ini`. When [run from source](development.md), it is `settings.ini` in
+the project folder, copied from `settings.example.ini`.
+
+The default file has everything commented out. To use a line, remove the `;` in front of it. Changes
+apply without restarting.
+
+## Editor
+
+**Settings** opens the file in Notepad. To use another editor, give the command, where `%f` stands for
+the file:
+
+```ini
+settings_editor = "C:\Program Files\Notepad++\notepad++.exe" %f
+```
+
+Put quotes around a program path that has spaces. Do not indent the line. If the command cannot be
+started, Notepad is used and the log window says why.
+
+## Colours
+
+As `#RRGGBB`. These are the defaults:
+
+```ini
+[colors]
+current_channel_color   = #fbb941    # your voice channel
+speaker_color           = #ffffff    # who is speaking
+prev_next_channel_color = #e0e0e0    # < previous | next >
+```
+
+## Channel filters
+
+A block per server chooses what the next and previous keys visit. See
+[voice channels](channels.md#choosing-which-channels-are-visited).
+
+## Debug log
+
+```ini
+debug_discord_events = 1
+```
+
+Logs every message sent to and received from Discord. It is off (`0`) by default. Do not indent the
+line. See [what gets logged](discord.md#logging).

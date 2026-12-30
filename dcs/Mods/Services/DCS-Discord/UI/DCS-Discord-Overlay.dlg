@@ -1,0 +1,63 @@
+-- The overlay window: an empty panel for the names, plus hidden labels whose skins they copy.
+
+local function widget(type, skinName, w, h, states)
+    return {
+        ["type"] = type,
+        ["skin"] = { ["params"] = { ["name"] = skinName, ["textWrapping"] = false }, ["states"] = states },
+        ["params"] = {
+            ["bounds"] = { ["x"] = 0, ["y"] = 0, ["w"] = w, ["h"] = h },
+            ["enabled"] = true,
+            ["visible"] = true,
+            ["text"] = "",
+            ["tooltip"] = "",
+            ["zindex"] = 0,
+        },
+    }
+end
+
+local function textTemplate(color)
+    local template = widget("Static", "staticSkin", 100, 20, {
+        ["released"] = { [1] = { ["text"] = {
+            ["color"] = color,
+            ["font"] = "DejaVuLGCSansCondensed-Bold.ttf",
+            ["lineHeight"] = 10,
+        } } },
+    })
+    template["params"]["visible"] = false
+    return template
+end
+
+local windowedPanel = widget("Panel", "panelSkin", 10, 10, {
+    ["released"] = { [1] = { ["bkg"] = { ["center_center"] = "0x000000b4" } } },
+})
+windowedPanel["params"]["visible"] = false
+
+dialog = {
+    ["type"] = "Window",
+    ["skin"] = {
+        ["params"] = { ["name"] = "windowSkin" },
+        ["states"] = { ["released"] = { [1] = { ["bkg"] = { ["center_center"] = "0x00000000" } } } },
+    },
+    ["params"] = {
+        ["bounds"] = { ["x"] = 0, ["y"] = 0, ["w"] = 260, ["h"] = 200 },
+        ["draggable"] = true,
+        ["enabled"] = true,
+        ["hasCursor"] = false,
+        ["lockFlow"] = false,
+        ["modal"] = false,
+        ["offscreen"] = false,
+        ["resizable"] = false,
+        ["zOrder"] = 121,
+        ["text"] = "Discord",
+    },
+    ["children"] = {
+        ["Box"] = widget("Panel", "panelSkin", 260, 200, {
+            ["released"] = { [1] = { ["bkg"] = { ["center_center"] = "0x00000000" } } },
+        }),
+        ["windowedPanel"] = windowedPanel,
+        ["nameTemplate"] = textTemplate("0xffffffff"),
+        ["noticeTemplate"] = textTemplate("0xb0b0b0ff"),
+        ["channelTemplate"] = textTemplate("0xfbb941ff"),
+        ["neighbourTemplate"] = textTemplate("0xe0e0e0ff"),
+    },
+}

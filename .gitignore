@@ -1,0 +1,15 @@
+__pycache__/
+.build/
+dist/
+# written by the release workflow
+/CHANGES.md
+
+# personal settings and secrets
+/settings.ini
+.env
+token.json
+*.pfx
+*.p12
+*.pem
+*.key
+*.log
