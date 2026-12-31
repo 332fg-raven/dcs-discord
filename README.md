@@ -13,7 +13,8 @@ No bot, app registration or server permissions are needed.
 
 You need Windows, DCS World and the Discord desktop app.
 
-1. Run `DCS-Discord-Setup-<version>.exe` and tick your DCS folders.
+1. Download `DCS-Discord-Setup-<version>.exe` from the
+   [releases page](https://github.com/332fg-raven/dcs-discord/releases), run it and tick your DCS folders.
 2. Click **Authorize** in the Discord window the first time.
 3. Restart DCS and join a voice channel. Names appear while people speak.
 
