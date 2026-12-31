@@ -16,6 +16,8 @@ The two halves share nothing but the UDP protocol and a few files written at ins
 - After changing shipped code, rebuild the installer (`build.bat`) and say which version it is.
 - **Privacy:** who speaks, joins or leaves is never written to disk (`show(..., keep=False)`,
   `PRIVATE_EVENTS`). The login token is never logged; `trace()` picks out only names and ids.
+- **SHA-256 repository:** object ids are 64 characters, and `actions/checkout` must stay at v6.0.3 or
+  later.
 - **Secrets:** never commit one. CI runs pull request code with no secrets and a read-only token;
   see [doc/development.md](doc/development.md#secrets) before touching the workflows.
 - **Dependencies:** the bridge is standard library only (Win32 through `ctypes` and `_winapi`).
