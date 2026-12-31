@@ -40,12 +40,30 @@ The list of changes comes from the pull requests merged since the previous tag: 
 installed as `CHANGES.md`; it is not committed. The first release, without an earlier tag, only says
 "First release".
 
+## Code signing
+
+Releases are signed through [SignPath Foundation](https://signpath.org), under the
+[code signing policy](code-signing.md). Until the variable below is set, the release workflow builds
+an unsigned installer and says so.
+
+Set up once, after SignPath has accepted the project:
+
+1. In SignPath, add the trusted build system "GitHub.com" and link it to the project `dcs-discord`.
+2. Create the artifact configurations `app` and `installer` from the files in `.signpath`.
+3. Create the signing policy `release-signing`, with manual approval, and an API token for a user who
+   may submit to it.
+4. In GitHub, create the environment `release` and limit it to the `main` branch. Give it the secret
+   `SIGNPATH_API_TOKEN` and the variable `SIGNPATH_ORGANIZATION_ID`.
+
+Each release then stops twice until a signing request is approved in SignPath: first for the app and
+the uninstaller, then for the installer. It waits an hour for each.
+
 ## Secrets
 
 A fork copies the whole repository, so never commit a secret, not even one that is later
-removed: it stays in the history. CI runs code from pull requests and has no secrets. If a release
-job ever needs one, such as a signing certificate, put it in a separate workflow that does not run
-for pull requests, and store it in a GitHub environment that only `main` may use.
+removed: it stays in the history. CI runs code from pull requests and has no secrets. The only one,
+the SignPath token, is used by the release workflow, which does not run for pull requests. Keep it in
+the `release` environment, which only `main` may use, and never pass it to `ci.yml`.
 
 ## Layout
 

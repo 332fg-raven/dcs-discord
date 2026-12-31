@@ -5,10 +5,10 @@ name: CI
 on:
   pull_request:
     branches: [main]
-  workflow_call: # release.yml tests and builds the same way
+  workflow_call: # release.yml tests the same way, and builds its own installer to sign
     inputs:
-      release:
-        description: Put the "changes" artifact into the installer, and keep the installer
+      tests-only:
+        description: Leave out the installer
         type: boolean
         default: false
 
@@ -49,6 +49,7 @@ jobs:
   installer:
     name: Build installer
     needs: [test, lua]
+    if: ${{ !inputs.tests-only }}
     runs-on: windows-latest
     timeout-minutes: 20
     env:
@@ -65,10 +66,6 @@ jobs:
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
               choco install innosetup --version=6.4.3 -y --no-progress
           }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: inputs.release
-        with:
-          name: changes
       - run: .\installer\build.ps1
       - name: Check that the built app installs the DCS module
         run: |
@@ -78,9 +75,3 @@ jobs:
           $installed = Get-Content "$target\Mods\Services\DCS-Discord\version.lua" -Raw
           $number = (Get-Content VERSION -Raw).Trim()
           if ($installed.Trim() -ne "dcs_discord_version = `"$number`"") { throw "The module has '$installed'" }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: inputs.release
-        with:
-          name: installer
-          path: dist/*.exe
-          if-no-files-found: error

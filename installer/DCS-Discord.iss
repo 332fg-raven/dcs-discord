@@ -13,6 +13,15 @@
 AppId={{7C1B7E52-4C0E-4B8B-9E6A-2D4F3A1C9B77}
 AppName={#AppName}
 AppVersion={#AppVersion}
+; code signing requires the product name and version in the file's properties
+VersionInfoVersion={#AppVersion}
+VersionInfoProductName={#AppName}
+VersionInfoProductTextVersion={#AppVersion}
+; set by build.ps1 -Signed, for releases
+#ifdef SignedUninstallerDir
+SignedUninstaller=yes
+SignedUninstallerDir={#SignedUninstallerDir}
+#endif
 ; installing into Program Files needs administrator rights
 PrivilegesRequired=admin
 DefaultDirName={autopf}\{#AppName}

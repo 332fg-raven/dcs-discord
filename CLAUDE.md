@@ -54,6 +54,7 @@ Lua 5.1. Lua behaviour has no tests, so say when a change has not been tried in 
 | `dcs/Scripts/Hooks/DCS-Discord-hook.lua` | Loads the overlay into DCS's GUI environment |
 | `dcs/Mods/Services/DCS-Discord/` | `Scripts/` overlay and key bindings, `UI/`, `Options/`, `Input/`, `entry.lua` |
 | `installer/` | `build.ps1` (PyInstaller, then Inno Setup) and the `.iss` script |
+| `.signpath/` | SignPath artifact configurations; copies of what is entered on signpath.io |
 | `dev-tools/` | Batch files for running from source |
 | `.github/` | CI, release workflow, release notes script, PR template |
 

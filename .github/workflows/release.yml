@@ -67,12 +67,127 @@ jobs:
           path: CHANGES.md
           if-no-files-found: error
 
-  build:
-    name: Test and build
+  test:
+    name: Test
     needs: notes
     uses: ./.github/workflows/ci.yml
     with:
-      release: true
+      tests-only: true
+
+  # Signs through SignPath once the SIGNPATH_ORGANIZATION_ID variable is set, and builds unsigned
+  # until then. Everything signed has to be built on GitHub's own runners.
+  build:
+    name: Build and sign the installer
+    needs: [check, test]
+    runs-on: windows-latest
+    environment: release # holds the SignPath token; allow only main to use it
+    timeout-minutes: 150 # each of the two signing requests waits for approval
+    permissions:
+      contents: read
+      actions: read # SignPath reads the run and its artifacts
+    env:
+      PY_PYTHON: "3.14" # build.ps1 runs "py", which would otherwise take the newest Python
+      SIGN: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.14"
+      - name: Install Inno Setup
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+              choco install innosetup --version=6.4.3 -y --no-progress
+          }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: changes
+      - run: .\installer\build.ps1 -Stage app
+      - name: Check that the built app installs the DCS module
+        run: |
+          $target = "$env:RUNNER_TEMP\DCS"
+          $app = Start-Process .build\dist\DCS-Discord\DCS-Discord.exe -ArgumentList '--install-dcs', "`"$target`"" -Wait -PassThru
+          if ($app.ExitCode) { throw "DCS-Discord.exe returned $($app.ExitCode)" }
+          $installed = Get-Content "$target\Mods\Services\DCS-Discord\version.lua" -Raw
+          $number = (Get-Content VERSION -Raw).Trim()
+          if ($installed.Trim() -ne "dcs_discord_version = `"$number`"") { throw "The module has '$installed'" }
+      - name: Collect the app and the uninstaller for signing
+        if: env.SIGN == 'true'
+        run: |
+          .\installer\build.ps1 -Stage uninstaller
+          New-Item -ItemType Directory .build\unsigned | Out-Null
+          Copy-Item .build\dist\DCS-Discord\DCS-Discord.exe .build\unsigned
+          Copy-Item .build\uninstaller\*.e32 .build\unsigned\uninstaller.exe
+      - id: unsigned-app
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-app
+          path: .build/unsigned/*.exe
+          include-hidden-files: true # .build is a hidden folder
+          if-no-files-found: error
+          overwrite: true # for a re-run
+      - name: Sign the app and the uninstaller
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: dcs-discord
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: app
+          github-artifact-id: ${{ steps.unsigned-app.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(needs.check.outputs.version) }}
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: .build/signed-app
+      - name: Put the signed files back
+        if: env.SIGN == 'true'
+        run: |
+          foreach ($file in Get-ChildItem .build\signed-app\*.exe) {
+              if ((Get-AuthenticodeSignature $file).Status -ne 'Valid') { throw "$($file.Name) is not validly signed" }
+          }
+          Copy-Item .build\signed-app\DCS-Discord.exe .build\dist\DCS-Discord -Force
+          Copy-Item .build\signed-app\uninstaller.exe (Get-Item .build\uninstaller\*.e32).FullName -Force
+      - run: .\installer\build.ps1 -Stage installer -Signed:($env:SIGN -eq 'true')
+      - id: unsigned-installer
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-installer
+          path: dist/*.exe
+          if-no-files-found: error
+          overwrite: true
+      - name: Sign the installer
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: dcs-discord
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(needs.check.outputs.version) }}
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: .build/signed-installer
+      - name: Take the signed installer
+        if: env.SIGN == 'true'
+        run: |
+          $file = Get-Item .build\signed-installer\*.exe
+          if ((Get-AuthenticodeSignature $file).Status -ne 'Valid') { throw "$($file.Name) is not validly signed" }
+          Copy-Item $file dist -Force
+      - name: Say that the installer is not signed
+        if: env.SIGN != 'true'
+        run: echo "::warning::SIGNPATH_ORGANIZATION_ID is not set, so the installer is not signed"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: dist/*.exe
+          if-no-files-found: error
+          overwrite: true
 
   publish:
     name: Draft the release
@@ -94,6 +209,8 @@ jobs:
       - run: sha256sum ./*.exe | sed 's| \./| |' > SHA256SUMS.txt
       - name: Tag the commit and draft the release
         run: |
+          # SignPath asks for the policy to be linked from the download page
+          printf '\n[Code signing policy](https://github.com/%s/blob/main/doc/code-signing.md)\n' "$GH_REPO" >> CHANGES.md
           # a draft release does not create its tag, so it is created here
           gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
           if ! gh release create "$TAG" ./*.exe SHA256SUMS.txt --draft --verify-tag \

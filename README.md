@@ -29,6 +29,13 @@ You need Windows, DCS World and the Discord desktop app.
 | [Discord connection](doc/discord.md) | How it logs in, where the token is and what gets logged |
 | [Troubleshooting](doc/troubleshooting.md) | What to check when something doesn't work |
 | [Development](doc/development.md) | Running from source and building the installer |
+| [Code signing policy](doc/code-signing.md) | Who signs releases, and what the program sends over the network |
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org). See the [code signing policy](doc/code-signing.md) for
+the team roles and the privacy statement.
 
 ## Licence
 
