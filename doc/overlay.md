@@ -15,9 +15,9 @@ Under **Options > Special > DCS Discord Overlay**, all on by default:
 | Show self | Includes your own name |
 | Show join/leave | Gray "joined" and "left" lines, which stay for 5 seconds |
 | Show channel name | A line with your voice channel and the number of people in it, such as "Squadron Ops (5)" |
-| Start the DCS-Discord app with DCS | See [starting with DCS](installation.md#starting-with-dcs) |
+| Start the DCS-Discord app with DCS | The last one on the page. See [starting with DCS](installation.md#starting-with-dcs) |
 
-**Text shadow**, on by default, draws a thin black shadow behind the text, so that it stays readable
+**Text shadow**, under the two [colors](#day-and-night) and on by default, draws a thin black shadow behind the text, so that it stays readable
 against a bright sky. It is kept in [`settings.ini`](settings.md#text-shadow): **OK** saves it there
 and **Cancel** drops it.
 
