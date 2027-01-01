@@ -27,12 +27,12 @@ local function caption(y, text)
     return widget("Static", "staticOptionsCaptionSkin", LEFT, y, 210, 25, text)
 end
 
--- Shows ">" beside the colour the overlay is using
+-- Shows ">" beside the color the overlay is using
 local function mark(y)
     return widget("Static", "staticOptionsCaptionSkin", LEFT - 20, y, 15, 25)
 end
 
--- A row of colour widgets: "#rrggbb" to type in, a sample in that colour and the button for the picker
+-- A row of color widgets: "#rrggbb" to type in, a sample in that color and the button for the picker
 local function hex(y)
     return widget("EditBox", "editBoxSkin_ME", LEFT + 140, y, 90, 25)
 end

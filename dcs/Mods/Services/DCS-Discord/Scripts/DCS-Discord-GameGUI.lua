@@ -1,5 +1,5 @@
 -- DCS-Discord overlay: shows the names sent by the bridge over UDP, and sends it channel commands.
--- Modelled on the overlay in DCS-SimpleRadio Standalone by Ciribob (GPL-3.0).
+-- Modeled on the overlay in DCS-SimpleRadio Standalone by Ciribob (GPL-3.0).
 
 package.path  = package.path .. ";.\\LuaSocket\\?.lua;.\\Scripts\\?.lua;.\\Scripts\\UI\\?.lua;"
 package.cpath = package.cpath .. ";.\\LuaSocket\\?.dll;"
@@ -28,7 +28,7 @@ local HOLD       = 0.5 -- seconds a name stays after speech stops, to stop flick
 local TIMEOUT    = 3   -- seconds without a packet before all names are dropped
 local CHANGED    = 3   -- seconds the channel name shows after a change, if it is otherwise off
 local MIN_BRIGHTNESS = 25
-local FLASH_SHOWN = 2 -- seconds a change of brightness or colours is named
+local FLASH_SHOWN = 2 -- seconds a change of brightness or colors is named
 local NOTICE_COLOR = "b0b0b0" -- joined and left have no setting
 local LAUNCH_AFTER = 8 -- seconds of silence before the app is started; it sends at least every 5
 local APP_PATH   = MOD_FOLDER .. 'app_path.lua' -- written by the installer
@@ -36,12 +36,12 @@ local colorStore = dofile(MOD_FOLDER .. [[Scripts\DCS-Discord-Colors.lua]])
 
 local window, box, udp
 local clearSkin, windowedSkin
--- position of the names, brightness in percent and which colour set is in use
+-- position of the names, brightness in percent and which color set is in use
 local config
 local windowed = false   -- true while the overlay has a title bar and can be dragged
-local nameSkin, noticeSkin, channelSkin, neighbourSkin, listSkin
-local bridgeColors = {}  -- "primary" and "secondary" -> colours, as last received
-local colorsApplied      -- the colours and brightness now in use
+local nameSkin, noticeSkin, channelSkin, neighborSkin, listSkin
+local bridgeColors = {}  -- "primary" and "secondary" -> colors, as last received
+local colorsApplied      -- the colors and brightness now in use
 local brightnessStep = 5 -- percent per key press, until the bridge says what settings.ini has
 local flash              -- a line naming what a key just changed
 local flashUntil = 0
@@ -53,7 +53,7 @@ local notices = {}   -- "name joined" / "name left" lines in the last packet
 local channel        -- "name (members)" of your voice channel, if you are in one
 local channelName    -- without the count, to notice a change of channel
 local changedAt      -- when that last happened
-local neighbours     -- "< previous | next >", shown for a while after a change
+local neighbors     -- "< previous | next >", shown for a while after a change
 local list           -- { rows, selected, current } while the channel list is shown
 local bridgeIp, bridgePort -- where packets come from, and so where commands go
 local lastSelf       -- your name, remembered so it can be hidden after you stop
@@ -118,7 +118,7 @@ local function setWindowed(value)
     lastPaint = nil -- redraw
 end
 
--- A copy of a label skin in another colour, dimmed to the chosen brightness
+-- A copy of a label skin in another color, dimmed to the chosen brightness
 local function tinted(template, color, default)
     if not colorStore.valid(color) then
         color = default
@@ -154,7 +154,7 @@ local function applyColors()
     end
     channelSkin = skin("channelTemplate", "current_channel_color")
     nameSkin = skin("nameTemplate", "speaker_color")
-    neighbourSkin = skin("neighbourTemplate", "prev_next_channel_color")
+    neighborSkin = skin("neighborTemplate", "prev_next_channel_color")
     listSkin = skin("listTemplate", "channel_list_color")
     noticeSkin = tinted(window.noticeTemplate, NOTICE_COLOR, NOTICE_COLOR)
     lastPaint = nil -- redraw
@@ -173,7 +173,7 @@ end
 
 local function toggleColors()
     config.use = config.use == "primary" and "secondary" or "primary"
-    showChange(config.use == "primary" and "Primary colour" or "Secondary colour")
+    showChange(config.use == "primary" and "Primary color" or "Secondary color")
 end
 
 local function openSocket()
@@ -239,7 +239,7 @@ local function receive()
             end
             channelName = type(packet.channel) == "string" and packet.channel or nil
             notices = type(packet.notices) == "table" and packet.notices or {}
-            neighbours = type(packet.prev) == "string" and type(packet.next) == "string"
+            neighbors = type(packet.prev) == "string" and type(packet.next) == "string"
                 and "< " .. packet.prev .. "  |  " .. packet.next .. " >" or nil
             channel = type(packet.channel) == "string"
                 and packet.channel .. " (" .. tostring(packet.members) .. ")" or nil
@@ -256,7 +256,7 @@ local function receive()
     end
 
     if now - lastReceived > TIMEOUT then
-        speaking, myName, notices, channel, neighbours, list = {}, nil, {}, nil, nil, nil
+        speaking, myName, notices, channel, neighbors, list = {}, nil, {}, nil, nil, nil
     end
     for _, name in ipairs(speaking) do
         lastSpoke[name] = now
@@ -294,8 +294,8 @@ local function paint()
     end
     if option("enabled") and channel and (option("showChannel") or justChanged) then
         table.insert(lines, { channel, channelSkin })
-        if justChanged and neighbours and not list then
-            table.insert(lines, { neighbours, neighbourSkin })
+        if justChanged and neighbors and not list then
+            table.insert(lines, { neighbors, neighborSkin })
         end
     end
     if option("enabled") and list then
@@ -335,7 +335,7 @@ local function paint()
         else
             row:setText("")
         end
-        -- setSkin can reset a widget's bounds, so place it afterwards
+        -- setSkin can reset a widget's bounds, so place it afterward
         row:setBounds(8, (i - 1) * ROW_HEIGHT + 4, WIDTH - 8, ROW_HEIGHT)
     end
 

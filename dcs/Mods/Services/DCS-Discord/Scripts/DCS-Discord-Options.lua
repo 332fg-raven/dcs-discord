@@ -1,5 +1,5 @@
--- The two colour rows on the Options page: "#rrggbb", a sample and DCS's own colour picker.
--- The colours live in settings.ini; DCS-Discord-Colors.lua passes them to and from the bridge.
+-- The two color rows on the Options page: "#rrggbb", a sample and DCS's own color picker.
+-- The colors live in settings.ini; DCS-Discord-Colors.lua passes them to and from the bridge.
 -- What is picked here is saved by the dialog's OK button and dropped by Cancel.
 
 local ColorSelector = require('me_select_color') -- the mission editor's picker
@@ -26,7 +26,7 @@ local SWATCHES = {
 }
 
 local page -- the widgets of the page now shown, and what is being edited
-local staged = {} -- "primary" / "secondary" -> colour picked, until OK or Cancel
+local staged = {} -- "primary" / "secondary" -> color picked, until OK or Cancel
 local hooked = false
 local udp, bridgeIp, bridgePort -- the address is kept, so that OK can send after the page is left
 
@@ -36,7 +36,7 @@ local function toRgb(color)
     return tonumber(color:sub(1, 2), 16), tonumber(color:sub(3, 4), 16), tonumber(color:sub(5, 6), 16)
 end
 
--- A row's colour: as picked just now, else as settings.ini has it
+-- A row's color: as picked just now, else as settings.ini has it
 local function current(which)
     return staged[which] or colors.get(which)
 end
@@ -114,14 +114,14 @@ local function hookButtons()
     hooked = true
 end
 
--- Starts brightness again from a colour just chosen
+-- Starts brightness again from a color just chosen
 local function rebase(picker, color)
     picker.base = color
     picker.brightness:setValue(0)
     picker.percent:setText("0%")
 end
 
--- Shows a colour in the picker without that counting as a pick
+-- Shows a color in the picker without that counting as a pick
 local function preset(picker, color)
     picker.selector:setCallback(nil)
     local r, g, b = toRgb(color)
@@ -151,12 +151,12 @@ local function addSwatches(selector)
     end
 end
 
--- From -100, black, through 0, the colour as picked, to 100, white
+-- From -100, black, through 0, the color as picked, to 100, white
 local function shade(color, brightness)
     local parts = { toRgb(color) }
     for i, part in ipairs(parts) do
-        local towards = brightness > 0 and 255 or 0
-        parts[i] = math.floor(part + (towards - part) * math.abs(brightness) / 100 + 0.5)
+        local toward = brightness > 0 and 255 or 0
+        parts[i] = math.floor(part + (toward - part) * math.abs(brightness) / 100 + 0.5)
     end
     return string.format("%02x%02x%02x", unpack(parts))
 end
@@ -229,11 +229,11 @@ local function refreshRow(row)
     end
 end
 
--- Takes what was typed into a row, if it is a colour
+-- Takes what was typed into a row, if it is a color
 local function commit(row)
     local typed = row.hex:getText()
     if typed == row.written then
-        return -- not edited: it may be older than a colour picked since
+        return -- not edited: it may be older than a color picked since
     end
     local color = typed:match("^%s*#?(%x%x%x%x%x%x)%s*$")
     color = color and color:lower()
@@ -320,7 +320,7 @@ function Options.show(container)
     hookButtons()
     local picker = page.picker
     if picker.which then
-        preset(picker, current(picker.which)) -- it may have been cancelled
+        preset(picker, current(picker.which)) -- it may have been canceled
     end
 
     -- there are no simulation frames in the main menu, so the dialog's own are used

@@ -1,6 +1,6 @@
 local DbOption = require("Options.DbOption")
 
--- The colour rows are not DCS options: they show and change settings.ini. DCS calls the two functions
+-- The color rows are not DCS options: they show and change settings.ini. DCS calls the two functions
 -- at the end of the table when the page is opened and left.
 local options
 local function page(name, container)

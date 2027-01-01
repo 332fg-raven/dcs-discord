@@ -1,4 +1,4 @@
--- The main colour of each set, as the overlay and the Options page know it, and how a pick reaches
+-- The main color of each set, as the overlay and the Options page know it, and how a pick reaches
 -- the bridge. DCS runs the two in separate Lua environments, so each loads its own copy of this and
 -- they share a file.
 
@@ -11,14 +11,14 @@ local FILE   = lfs.writedir() .. 'Config/DCSDiscordColors.lua'
 local REREAD = 1 -- seconds before what the other side wrote is looked for
 
 local inUse, inUseAt
-local data   -- heard: each set's colour as the bridge last said; pending: picked, not yet saved by it
+local data   -- heard: each set's color as the bridge last said; pending: picked, not yet saved by it
 local readAt
-local sent   -- the picked colours the bridge was last told about
+local sent   -- the picked colors the bridge was last told about
 
 local Colors = {
     PORT = 7788, -- where the bridge sends its status
     CONFIG = lfs.writedir() .. 'Config/DCSDiscordConfig.lua', -- the overlay's own settings
-    -- the two colour sets until the bridge says otherwise; as in channel_filter.py
+    -- the two color sets until the bridge says otherwise; as in channel_filter.py
     DEFAULTS = {
         primary = {
             current_channel_color   = "ffff80",
@@ -57,7 +57,7 @@ local function save()
     U.saveInFile(data, 'colors', FILE)
 end
 
--- The colour of a set: as picked, else as the bridge last said, else the default
+-- The color of a set: as picked, else as the bridge last said, else the default
 function Colors.get(which)
     refresh()
     local color = data.pending[which] or data.heard[which]
@@ -80,7 +80,7 @@ function Colors.pick(which, color)
     save()
 end
 
--- Notes the colours in a status packet, and forgets a picked one once settings.ini has it
+-- Notes the colors in a status packet, and forgets a picked one once settings.ini has it
 function Colors.heard(packet)
     refresh()
     local news = {}
@@ -105,7 +105,7 @@ function Colors.heard(packet)
     save()
 end
 
--- Tells the bridge the picked colours, when they change or the bridge does, until it has them
+-- Tells the bridge the picked colors, when they change or the bridge does, until it has them
 function Colors.send(udp, ip, port)
     refresh()
     local primary, secondary = data.pending.primary, data.pending.secondary

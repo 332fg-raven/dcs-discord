@@ -1,4 +1,4 @@
-"""settings.ini: channels next/previous may visit, the overlay's colours and program options."""
+"""settings.ini: channels next/previous may visit, the overlay's colors and program options."""
 
 import configparser
 import os
@@ -13,7 +13,7 @@ else:  # from source: a file in the current folder wins over the project's
     if not CONFIG.is_file():
         CONFIG = Path(__file__).resolve().parent.parent / "settings.ini"
 KEYS = ("allow_channels", "skip_channels")
-# The two colour sets in settings.ini. Every other section is a server.
+# The two color sets in settings.ini. Every other section is a server.
 COLOR_SECTIONS = {"primary": "colors", "secondary": "colors_secondary"}
 DEFAULT_COLORS = {  # the primary set: yellow
     "current_channel_color": "ffff80",
@@ -37,7 +37,7 @@ _options = (None, {})  # (when the file was changed, the options read then)
 
 
 def color_set(main):
-    """The four colours that go with the one picked in DCS, which is the speakers' colour.
+    """The four colors that go with the one picked in DCS, which is the speakers' color.
 
     White gives blue and white. Otherwise your channel is lighter and the others darker.
     """
@@ -114,7 +114,7 @@ def load(path=None):
 
 
 def load_colors(path=None, which="primary"):
-    """Return (colours as RRGGBB by name, list of problems). Anything unusable keeps its default."""
+    """Return (colors as RRGGBB by name, list of problems). Anything unusable keeps its default."""
     path = path or CONFIG
     colors, problems = default_colors(which), []
     try:
@@ -127,7 +127,7 @@ def load_colors(path=None, which="primary"):
         for key, value in parser[section].items():
             match = COLOR.fullmatch(value.strip())
             if key not in colors:
-                problems.append(f"{path.name}: unknown colour '{key}'")
+                problems.append(f"{path.name}: unknown color '{key}'")
             elif not match:
                 problems.append(f"{path.name}: {key} must look like #RRGGBB")
             else:
@@ -136,9 +136,9 @@ def load_colors(path=None, which="primary"):
 
 
 def save_colors(which, colors, path=None):
-    """Write a colour set into settings.ini, leaving the rest of the file as it is.
+    """Write a color set into settings.ini, leaving the rest of the file as it is.
 
-    A colour typed in by hand is kept as a comment, so that picking one in DCS doesn't lose it.
+    A color typed in by hand is kept as a comment, so that picking one in DCS doesn't lose it.
     """
     path = path or CONFIG
     read(path)  # raises for a broken file, which must not be rewritten

@@ -11,7 +11,7 @@ Windows, DCS World and the Discord desktop app. The browser version of Discord h
 1. Run `DCS-Discord-Setup-<version>.exe`. It installs into `Program Files\DCS-Discord`, so Windows
    asks for administrator rights. Windows SmartScreen may warn you, always for an unsigned release
    and at first for a [signed](code-signing.md) one: choose **More info > Run anyway**.
-2. Tick the DCS folders under Saved Games that should get the overlay. Setup can also start the app
+2. Check the DCS folders under Saved Games that should get the overlay. Setup can also start the app
    with Windows.
    If setup finds no DCS folder, it asks for the path, for example `D:\Saved Games\DCS`.
 3. DCS-Discord starts in the tray (the icons by the clock). The first time, click **Authorize** in the

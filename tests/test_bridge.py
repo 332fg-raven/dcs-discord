@@ -249,4 +249,4 @@ class DcsLinkTest(TempDirTest):
         packet = json.loads(self.dcs.recvfrom(4096)[0])
         self.assertEqual(packet["secondaryColors"], dcs_discord.channel_filter.color_set("ff4040"))
         self.assertEqual(packet["colors"], dcs_discord.channel_filter.DEFAULT_COLORS)
-        self.assertNotIn("[colors]\n", self.config.read_text(encoding="utf-8"))  # "red" is not a colour
+        self.assertNotIn("[colors]\n", self.config.read_text(encoding="utf-8"))  # "red" is not a color

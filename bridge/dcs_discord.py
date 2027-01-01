@@ -23,7 +23,7 @@ HEARTBEAT = 0.5  # seconds
 MAX_NAMES = 10
 MAX_NAME_LENGTH = 32
 MAX_CHANNEL_LENGTH = 26  # leaves room for the member count on one line
-MAX_NEIGHBOUR_LENGTH = 24  # two of these share a line
+MAX_NEIGHBOR_LENGTH = 24  # two of these share a line
 NOTICE_SECONDS = 5  # how long "joined" and "left" stay on screen
 MAX_NOTICES = 5
 VOICE_CHANNEL = 2  # Discord channel type
@@ -158,7 +158,7 @@ class VoiceChannel:
     def join(self, channel_id, title=None, guild_id=None):
         self.channel_id = channel_id
         self.guild_id = guild_id
-        self.neighbours = (None, None)  # names that "previous" and "next" would go to
+        self.neighbors = (None, None)  # names that "previous" and "next" would go to
         self.title = (title or "Voice call")[:MAX_CHANNEL_LENGTH] if channel_id else None
         self.names = {}
         self.speaking = []  # user ids, in the order they started
@@ -206,15 +206,15 @@ class VoiceChannel:
         others = [self.names.get(user_id, "?") for user_id in self.speaking if user_id != self.self_id]
         own = self.names.get(self.self_id, "?") if self.self_id in self.speaking else None
         listing = self.picker.view(self.channel_id, len(self.names)) if self.picker else None
-        return others[:MAX_NAMES], own, self.notices(), self.title, len(self.names), self.neighbours, listing
+        return others[:MAX_NAMES], own, self.notices(), self.title, len(self.names), self.neighbors, listing
 
 
 class Colors:
-    """The two sets of overlay colours, read again whenever settings.ini changes."""
+    """The two sets of overlay colors, read again whenever settings.ini changes."""
 
     def __init__(self):
         self.stamp = ()
-        self.values = {}  # "primary" and "secondary" -> colours by name
+        self.values = {}  # "primary" and "secondary" -> colors by name
 
     def current(self):
         try:
@@ -232,7 +232,7 @@ class Colors:
         return self.values
 
     def choose(self, message):
-        """Save the colours picked in DCS. A set the message does not name is left as it is."""
+        """Save the colors picked in DCS. A set the message does not name is left as it is."""
         for which in channel_filter.COLOR_SECTIONS:
             main = message.get(which)
             if not isinstance(main, str) or not re.fullmatch("[0-9a-fA-F]{6}", main):
@@ -240,7 +240,7 @@ class Colors:
             try:
                 channel_filter.save_colors(which, channel_filter.color_set(main.lower()))
             except (OSError, UnicodeError, channel_filter.FilterError) as error:
-                show(f"Could not save the colour picked in DCS: {error}")
+                show(f"Could not save the color picked in DCS: {error}")
         self.stamp = ()  # read again, even if the file's time looks the same
 
 
@@ -248,7 +248,7 @@ FD_READ = 1
 
 
 def readable_event(sock):
-    """A Windows event that is signalled when the socket has something to read, so that it can be
+    """A Windows event that is signaled when the socket has something to read, so that it can be
     waited for together with Discord's pipe."""
     ws2 = ctypes.WinDLL("ws2_32")
     ws2.WSACreateEvent.restype = wintypes.HANDLE
@@ -271,10 +271,10 @@ class DcsLink:
         self.last_names = []
         self.last_notices = []
 
-    def send(self, others, own=None, notices=(), channel=None, members=0, neighbours=(None, None),
+    def send(self, others, own=None, notices=(), channel=None, members=0, neighbors=(None, None),
              listing=None):
         notices = list(notices)
-        previous, following = neighbours
+        previous, following = neighbors
         colors = self.colors.current()
         packet = json.dumps(
             {"speaking": others, "self": own, "notices": notices, "channel": channel, "members": members,
@@ -294,7 +294,7 @@ class DcsLink:
         self.last_notices = notices
 
     def commands(self):
-        """Commands DCS has sent since the last call. Colour choices are applied here, as they
+        """Commands DCS has sent since the last call. Color choices are applied here, as they
         don't need Discord and mustn't be dropped with old key presses."""
         self._reset_readable()  # before reading, so that nothing arriving now is missed
         found = []
@@ -389,9 +389,9 @@ def destinations(channel, listed, filters, server, step):
     return sorted(others, key=lambda item: item[0] in channel.locked)
 
 
-def neighbour(channel, listed, filters, server, step):
+def neighbor(channel, listed, filters, server, step):
     others = destinations(channel, listed, filters, server, step)
-    return others[0][1][:MAX_NEIGHBOUR_LENGTH] if others else None
+    return others[0][1][:MAX_NEIGHBOR_LENGTH] if others else None
 
 
 def picker_entries(channel, listed, filters, server):
@@ -418,7 +418,7 @@ def load_server(ipc, channel):
         return
     if filters and not server:
         return
-    channel.neighbours = tuple(neighbour(channel, listed, filters, server, step) for step in (-1, 1))
+    channel.neighbors = tuple(neighbor(channel, listed, filters, server, step) for step in (-1, 1))
     if picker and picker.guild_id == channel.guild_id:
         entries = picker_entries(channel, listed, filters, server)
         if entries:
@@ -496,7 +496,7 @@ def switch_channel(ipc, channel, step, link):
     else:
         show("Not switching: no other channel would let you in.")
     follow(ipc, channel)
-    load_server(ipc, channel)  # neighbours of where we are now
+    load_server(ipc, channel)  # neighbors of where we are now
 
 
 def member_counts(ipc, channel_ids):
@@ -647,9 +647,9 @@ def run_demo(link):
         for number, turn in enumerate(turns):
             for _ in range(4):
                 listing = picker.view("2", 4) if number >= 2 else None  # shown half of the time
-                link.send(*turn, channel="Demo flight", members=4, neighbours=("Demo tanker", "Demo strike"),
+                link.send(*turn, channel="Demo flight", members=4, neighbors=("Demo tanker", "Demo strike"),
                           listing=listing)
-                link.commands()  # only the colours matter here
+                link.commands()  # only the colors matter here
                 time.sleep(HEARTBEAT)
             picker.move(1)
 
@@ -692,7 +692,7 @@ def run_bridge(link, on_status=lambda text: None):
         on_status("Waiting for Discord")
         link.send([])
         time.sleep(5)
-        link.commands()  # colours chosen in DCS apply without Discord; key presses are dropped
+        link.commands()  # colors chosen in DCS apply without Discord; key presses are dropped
 
 
 if __name__ == "__main__":

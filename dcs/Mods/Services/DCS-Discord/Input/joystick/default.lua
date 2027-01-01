@@ -10,6 +10,6 @@ keyCommands = {
 {down = -9307, name = _("Channel list: join selected"), category = _("Discord Overlay")},
 {down = -9308, name = _("Overlay: brighter text"), category = _("Discord Overlay")},
 {down = -9309, name = _("Overlay: dimmer text"), category = _("Discord Overlay")},
-{down = -9310, name = _("Overlay: primary / secondary colour"), category = _("Discord Overlay")},
+{down = -9310, name = _("Overlay: primary / secondary color"), category = _("Discord Overlay")},
 },
 }

@@ -129,7 +129,7 @@ begin
   Result := ExpandConstant('{%USERPROFILE}') + '\Saved Games\';
 end;
 
-// Lists the DCS folders, and ticks the most recently played one. A folder counts if it has
+// Lists the DCS folders, and checks the most recently played one. A folder counts if it has
 // settings or a log: one of the two can be missing, and other DCS* folders have neither.
 procedure FindDcsFolders;
 var
@@ -169,8 +169,8 @@ begin
     DcsPage.Values[Best] := True;
 end;
 
-// Ticks the folders the previous version was installed into
-procedure TickPreviousFolders;
+// Checks the folders the previous version was installed into
+procedure CheckPreviousFolders;
 var
   Known: TArrayOfString;
   I, Index: Integer;
@@ -193,7 +193,7 @@ begin
   Result := RemoveBackslashUnlessRoot(Trim(RemoveQuotes(Trim(ManualPage.Values[0]))));
 end;
 
-// The folders to install into: the ticked ones, or the typed one when none was found
+// The folders to install into: the checked ones, or the typed one when none was found
 function ChosenFolders: TStringList;
 var
   I: Integer;
@@ -258,10 +258,10 @@ begin
   DcsFolders := TStringList.Create;
   DcsPage := CreateInputOptionPage(wpSelectDir, 'DCS World',
     'Where should the in-game overlay be installed?',
-    'Tick the DCS folders under Saved Games that should show the overlay. ' +
-    'Restart DCS afterwards if it is running.', False, False);
+    'Check the DCS folders under Saved Games that should show the overlay. ' +
+    'Restart DCS afterward if it is running.', False, False);
   FindDcsFolders;
-  TickPreviousFolders;
+  CheckPreviousFolders;
 
   ManualPage := CreateInputDirPage(DcsPage.ID, 'DCS World',
     'Where is your DCS Saved Games folder?',
@@ -285,7 +285,7 @@ begin
   end;
 end;
 
-// Runs just before files are copied, so cancelling the wizard removes nothing
+// Runs just before files are copied, so canceling the wizard removes nothing
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   I, ResultCode: Integer;

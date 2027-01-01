@@ -6,7 +6,7 @@
 
 1. Open the log window from the tray icon and have someone speak. If their name appears there but not
    in DCS, the fault is on the DCS side.
-2. Check that **Show who is speaking** is ticked under **Options > Special**, and restart DCS after
+2. Check that **Show who is speaking** is checked under **Options > Special**, and restart DCS after
    installing.
 3. Search `Saved Games\<DCS>\Logs\dcs.log` for `DCS-Discord`.
 

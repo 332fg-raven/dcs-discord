@@ -24,7 +24,7 @@ settings_editor = "C:\Program Files\Notepad++\notepad++.exe" %f
 Put quotes around a program path that has spaces. Do not indent the line. If the command cannot be
 started, Notepad is used and the log window says why.
 
-## Colours
+## Colors
 
 As `#RRGGBB`. These are the defaults:
 
@@ -38,9 +38,9 @@ channel_list_color      = #bfbf00    # other channels in the channel list
 
 There are two sets: `[colors]` is the primary one, and `[colors_secondary]`, with the same four lines,
 the secondary one. Its defaults are greens: `#80e080`, `#00c000`, `#009000` and `#009000`.
-[In DCS](overlay.md#day-and-night) a key switches between the two, and you can pick each one's colour.
+[In DCS](overlay.md#day-and-night) a key switches between the two, and you can pick each one's color.
 
-A colour picked in DCS replaces the four lines of its section. Lines you had typed in yourself are kept
+A color picked in DCS replaces the four lines of its section. Lines you had typed in yourself are kept
 there as comments.
 
 ## Brightness step

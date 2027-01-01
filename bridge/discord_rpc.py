@@ -91,7 +91,7 @@ class DiscordIPC:
             self._pipe = None
 
     def wait(self, timeout, *others):
-        """Sleep until Discord sends something, one of the other handles is signalled, or timeout."""
+        """Sleep until Discord sends something, one of the other handles is signaled, or timeout."""
         if self._backlog or self._has_frame():
             return
         self._start_read()
