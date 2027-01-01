@@ -25,6 +25,7 @@ local WIDTH      = 420 -- wide enough for two channel names on one line
 local ROW_HEIGHT = 20
 local MAX_ROWS   = 10 -- speakers
 local MAX_NOTICES = 5
+local MAX_LIST_ROWS = 15 -- of the channel list
 local HOLD       = 0.5 -- seconds a name stays after speech stops, to stop flicker
 local TIMEOUT    = 3   -- seconds without a packet before all names are dropped
 local CHANGED    = 3   -- seconds the channel name shows after a change, if it is otherwise off
@@ -35,7 +36,7 @@ local window, box, udp
 local clearSkin, windowedSkin
 local config             -- { x, y }: top left corner of the names
 local windowed = false   -- true while the overlay has a title bar and can be dragged
-local nameSkin, noticeSkin, channelSkin, neighbourSkin
+local nameSkin, noticeSkin, channelSkin, neighbourSkin, listSkin
 local colorsApplied      -- the colours from settings.ini now in use
 local rows = {}
 local speaking = {}  -- names of others in the last packet
@@ -46,6 +47,7 @@ local channel        -- "name (members)" of your voice channel, if you are in on
 local channelName    -- without the count, to notice a change of channel
 local changedAt      -- when that last happened
 local neighbours     -- "< previous | next >", shown for a while after a change
+local list           -- { rows, selected, current } while the channel list is shown
 local bridgeIp, bridgePort -- where packets come from, and so where commands go
 local lastSelf       -- your name, remembered so it can be hidden after you stop
 local lastReceived = 0
@@ -106,7 +108,8 @@ local function createWindow()
     noticeSkin = window.noticeTemplate:getSkin()
     channelSkin = window.channelTemplate:getSkin()
     neighbourSkin = window.neighbourTemplate:getSkin()
-    for i = 1, 2 + MAX_ROWS + MAX_NOTICES do
+    listSkin = window.listTemplate:getSkin()
+    for i = 1, 2 + MAX_LIST_ROWS + MAX_ROWS + MAX_NOTICES do
         rows[i] = Static.new()
         box:insertWidget(rows[i])
     end
@@ -139,7 +142,7 @@ end
 
 local function applyColors(colors)
     local key = tostring(colors.current_channel_color) .. tostring(colors.speaker_color)
-        .. tostring(colors.prev_next_channel_color)
+        .. tostring(colors.prev_next_channel_color) .. tostring(colors.channel_list_color)
     if key == colorsApplied then
         return
     end
@@ -148,6 +151,7 @@ local function applyColors(colors)
     channelSkin = tinted(window.channelTemplate, colors.current_channel_color)
     nameSkin = tinted(window.nameTemplate, colors.speaker_color)
     neighbourSkin = tinted(window.neighbourTemplate, colors.prev_next_channel_color)
+    listSkin = tinted(window.listTemplate, colors.channel_list_color)
     lastPaint = nil -- redraw
 end
 
@@ -177,6 +181,7 @@ local function receive()
                 and "< " .. packet.prev .. "  |  " .. packet.next .. " >" or nil
             channel = type(packet.channel) == "string"
                 and packet.channel .. " (" .. tostring(packet.members) .. ")" or nil
+            list = type(packet.list) == "table" and type(packet.list.rows) == "table" and packet.list or nil
             myName = type(packet.self) == "string" and packet.self or nil
             lastReceived = now
             for _, name in ipairs(speaking) do
@@ -189,7 +194,7 @@ local function receive()
     end
 
     if now - lastReceived > TIMEOUT then
-        speaking, myName, notices, channel, neighbours = {}, nil, {}, nil, nil
+        speaking, myName, notices, channel, neighbours, list = {}, nil, {}, nil, nil, nil
     end
     for _, name in ipairs(speaking) do
         lastSpoke[name] = now
@@ -224,8 +229,15 @@ local function paint()
     local justChanged = changedAt and os.clock() - changedAt < CHANGED
     if option("enabled") and channel and (option("showChannel") or justChanged) then
         table.insert(lines, { channel, channelSkin })
-        if justChanged and neighbours then
+        if justChanged and neighbours and not list then
             table.insert(lines, { neighbours, neighbourSkin })
+        end
+    end
+    if option("enabled") and list then
+        for i = 1, math.min(#list.rows, MAX_LIST_ROWS) do
+            local selected = i == list.selected
+            local skin = (selected or i == list.current) and channelSkin or listSkin
+            table.insert(lines, { (selected and "> " or "    ") .. tostring(list.rows[i]), skin })
         end
     end
     for _, name in ipairs(names) do
@@ -282,7 +294,20 @@ local function send(command)
     end
 end
 
+-- The channel list is part of the overlay, so its keys do nothing while that is turned off
+local function sendList(command)
+    return function()
+        if option("enabled") then
+            send(command)
+        end
+    end
+end
+
 controls.actions = {
+    toggleList = sendList("list"),
+    listPrev = sendList("listPrev"),
+    listNext = sendList("listNext"),
+    listJoin = sendList("listJoin"),
     nextChannel = function()
         send("next")
     end,

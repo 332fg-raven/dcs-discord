@@ -30,14 +30,15 @@ As `#RRGGBB`. These are the defaults:
 
 ```ini
 [colors]
-current_channel_color   = #fbb941    # your voice channel
+current_channel_color   = #879be1    # your voice channel and the selected one in the list
 speaker_color           = #ffffff    # who is speaking
 prev_next_channel_color = #e0e0e0    # < previous | next >
+channel_list_color      = #e0e0e0    # other channels in the channel list
 ```
 
 ## Channel filters
 
-A block per server chooses what the next and previous keys visit. See
+A block per server chooses what the next and previous keys visit, and what the channel list shows. See
 [voice channels](channels.md#choosing-which-channels-are-visited).
 
 ## Debug log

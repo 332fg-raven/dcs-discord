@@ -63,12 +63,14 @@ Lua 5.1. Lua behaviour has no tests, so say when a change has not been tried in 
 **Bridge.** `run_bridge` reconnects forever and stops only when login fails, so the permission dialog
 is not repeated. `run_session` subscribes to the current channel's events, keeps a `VoiceChannel`
 model and sends the whole status after every change. It is event driven: it sleeps on the Discord
-pipe and the DCS socket together, waking otherwise only for the 0.5 s heartbeat. Do not add polling.
+pipe and the DCS socket together, waking otherwise only for the 0.5 s heartbeat. Do not add polling;
+the one exception is the channel list's people counts (`refresh_list`), read only while it is shown.
 The tray app runs this on a worker thread; only the Tk thread touches the window (`App.requests`).
 
 **UDP protocol.** JSON, one object per datagram.
-- Bridge to DCS: `speaking`, `self`, `notices`, `channel`, `members`, `prev`, `next`, `colors`.
-- DCS to bridge: `{"command": "next" | "prev"}`, sent to the address the status came from.
+- Bridge to DCS: `speaking`, `self`, `notices`, `channel`, `members`, `prev`, `next`, `list`, `colors`.
+- DCS to bridge: `{"command": "next" | "prev" | "list" | "listPrev" | "listNext" | "listJoin"}`, sent
+  to the address the status came from.
 
 A protocol change touches `DcsLink.send`, `run_demo`, `receive()` in the GameGUI script and
 `tests/test_bridge.py`. The installed module can be older or newer than the app, so check types and
@@ -84,6 +86,9 @@ builds its own input layer from the player's bindings.
 **Channel switching.** Order is Discord's position number. Refused channels are tried last. A join is
 confirmed by asking where we are, as a refusal may not be an error. If `settings.ini` is broken, do
 not switch at all.
+
+**Channel list.** The bridge owns it (`ChannelPicker`: entries, selection, open or closed) and sends only
+the rows that fit, as LuaSocket reads at most 8192 bytes. The overlay just draws them.
 
 **Settings.** `settings.ini` is in `%APPDATA%\DCS-Discord` for the installed app. From source it is the
 one in the current folder, else in the repository root (ignored by git). It is reread when used, so no restart. The shipped default,
@@ -101,9 +106,10 @@ setup, then falls back to the path in `app_path.lua`. An install from source has
 | Value | Places |
 |---|---|
 | Port 7788 | `ADDRESS` in `dcs_discord.py`, `PORT` in the GameGUI script |
-| Command numbers -9301 to -9303 | `Input/*/default.lua`, `COMMANDS` in `DCS-Discord-Controls.lua` |
+| Command numbers -9301 to -9307 | `Input/*/default.lua`, `COMMANDS` in `DCS-Discord-Controls.lua` |
 | An in-game option | `optionsDb.lua`, `options.dlg` (`<name>Checkbox`), `optionsData.lua` (label), `option("<name>")` |
 | Notice limit | `MAX_NOTICES` in `dcs_discord.py` and the GameGUI script |
+| Channel list rows | `MAX_LIST_ROWS` in `dcs_discord.py` and the GameGUI script |
 | Mutex name, AppUserModelID | `MUTEX`, `APP_ID` in `app.py`; `installer/DCS-Discord.iss` |
 | Files bundled into the app | `--add-data` in `build.ps1`, and the code reading them from `sys._MEIPASS` |
 | DCS folder detection | `find_profiles` in `dcs_module.py`, `FindDcsFolders` in the `.iss` script |

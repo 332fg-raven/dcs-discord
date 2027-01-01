@@ -57,7 +57,8 @@ dialog = {
         ["windowedPanel"] = windowedPanel,
         ["nameTemplate"] = textTemplate("0xffffffff"),
         ["noticeTemplate"] = textTemplate("0xb0b0b0ff"),
-        ["channelTemplate"] = textTemplate("0xfbb941ff"),
+        ["channelTemplate"] = textTemplate("0x879be1ff"),
         ["neighbourTemplate"] = textTemplate("0xe0e0e0ff"),
+        ["listTemplate"] = textTemplate("0xe0e0e0ff"),
     },
 }

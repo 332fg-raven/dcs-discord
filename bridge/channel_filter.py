@@ -15,9 +15,10 @@ else:  # from source: a file in the current folder wins over the project's
 KEYS = ("allow_channels", "skip_channels")
 COLORS_SECTION = "colors"  # every other section is a server
 DEFAULT_COLORS = {
-    "current_channel_color": "fbb941",
+    "current_channel_color": "879be1",
     "speaker_color": "ffffff",
     "prev_next_channel_color": "e0e0e0",
+    "channel_list_color": "e0e0e0",
 }
 COLOR = re.compile(r"#?([0-9a-fA-F]{6})(\s+[#;].*)?")  # RRGGBB, optional comment
 COMMENT = re.compile(r"(^|\s+)[#;].*")  # "# ..." or "; ..." after an entry

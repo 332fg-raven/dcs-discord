@@ -16,6 +16,10 @@ local COMMANDS = {
     [-9301] = "toggleWindow",
     [-9302] = "nextChannel",
     [-9303] = "prevChannel",
+    [-9304] = "toggleList",
+    [-9305] = "listPrev",
+    [-9306] = "listNext",
+    [-9307] = "listJoin",
 }
 
 local PROFILE = 'DCS-Discord' -- also the name of our input layer

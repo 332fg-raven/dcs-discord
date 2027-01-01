@@ -3,7 +3,7 @@
 [Back to the README](../README.md)
 
 The overlay shows who is speaking in the voice channel you are in, and follows you when you change
-channel.
+channel. It can also show a [list of voice channels](channels.md#channel-list) to join one.
 
 ## Options
 

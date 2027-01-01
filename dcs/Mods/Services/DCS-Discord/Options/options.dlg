@@ -33,6 +33,7 @@ panel["children"] = {
     ["autoStartCheckbox"]     = widget("CheckBox", "checkBoxSkin_options", LEFT, 200, 500, 20, "$DCSD_AUTO_START"),
     ["keysLabel"]             = widget("Static", "staticSkin2", LEFT, 250, 850, 24, "$DCSD_KEYS"),
     ["keys2Label"]            = widget("Static", "staticSkin2", LEFT, 275, 850, 24, "$DCSD_KEYS_2"),
+    ["keys3Label"]            = widget("Static", "staticSkin2", LEFT, 300, 850, 24, "$DCSD_KEYS_3"),
 }
 
 dialog = {
