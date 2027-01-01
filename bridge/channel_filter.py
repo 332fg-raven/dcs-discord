@@ -8,8 +8,10 @@ from pathlib import Path
 
 if getattr(sys, "frozen", False):  # the installed app: its own folder is replaced on upgrade
     CONFIG = Path(os.environ.get("APPDATA", Path.home())) / "DCS-Discord" / "settings.ini"
-else:
-    CONFIG = Path(__file__).resolve().parent.parent / "settings.ini"
+else:  # from source: a file in the current folder wins over the project's
+    CONFIG = Path.cwd() / "settings.ini"
+    if not CONFIG.is_file():
+        CONFIG = Path(__file__).resolve().parent.parent / "settings.ini"
 KEYS = ("allow_channels", "skip_channels")
 COLORS_SECTION = "colors"  # every other section is a server
 DEFAULT_COLORS = {

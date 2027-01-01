@@ -11,8 +11,9 @@ Needs Python 3.9 or later.
    to remove it.
 2. Run `dev-tools\start-bridge.bat` for the console bridge, or `py bridge\app.py` for the tray app.
 
-`dev-tools\install-dev.bat` does both steps with the console bridge. Exit the installed app first:
-only one tray app can run at a time.
+`dev-tools\install-dev.bat` does both steps with the console bridge. `start-bridge.bat` stops a running
+`DCS-Discord.exe` first. Before `py bridge\app.py`, exit the installed app yourself: only one tray app can
+run at a time.
 
 `dev-tools\start-bridge.bat --demo` sends made-up speakers, to check the overlay without Discord.
 

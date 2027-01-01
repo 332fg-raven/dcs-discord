@@ -10,7 +10,7 @@
    installing.
 3. Search `Saved Games\<DCS>\Logs\dcs.log` for `DCS-Discord`.
 
-To test the overlay without Discord, exit the tray app and run `dev-tools\start-bridge.bat --demo`
+To test the overlay without Discord, run `dev-tools\start-bridge.bat --demo`
 [from source](development.md).
 
 ## Login fails

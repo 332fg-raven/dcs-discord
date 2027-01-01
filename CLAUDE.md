@@ -85,8 +85,8 @@ builds its own input layer from the player's bindings.
 confirmed by asking where we are, as a refusal may not be an error. If `settings.ini` is broken, do
 not switch at all.
 
-**Settings.** `settings.ini` is in `%APPDATA%\DCS-Discord` for the installed app and in the repository
-root (ignored by git) from source. It is reread when used, so no restart. The shipped default,
+**Settings.** `settings.ini` is in `%APPDATA%\DCS-Discord` for the installed app. From source it is the
+one in the current folder, else in the repository root (ignored by git). It is reread when used, so no restart. The shipped default,
 `settings.example.ini`, is entirely commented out, and an existing user file is not overwritten.
 
 **Version.** `VERSION` is the only source. Installing writes `version.lua` into the module;

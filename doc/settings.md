@@ -6,7 +6,8 @@
 
 Choose **Settings** in the tray menu. The installed app keeps the file at
 `%APPDATA%\DCS-Discord\settings.ini`. When [run from source](development.md), it is `settings.ini` in
-the project folder, copied from `settings.example.ini`.
+the current folder, if there is one there. Otherwise it is the one in the project folder, copied from
+`settings.example.ini`.
 
 The default file has everything commented out. To use a line, remove the `;` in front of it. Changes
 apply without restarting.
