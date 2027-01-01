@@ -232,7 +232,7 @@ class Colors:
         return self.values
 
     def choose(self, message):
-        """Save the colors picked in DCS. A set the message does not name is left as it is."""
+        """Save what was picked in DCS. What the message does not name is left as it is."""
         for which in channel_filter.COLOR_SECTIONS:
             main = message.get(which)
             if not isinstance(main, str) or not re.fullmatch("[0-9a-fA-F]{6}", main):
@@ -241,6 +241,12 @@ class Colors:
                 channel_filter.save_colors(which, channel_filter.color_set(main.lower()))
             except (OSError, UnicodeError, channel_filter.FilterError) as error:
                 show(f"Could not save the color picked in DCS: {error}")
+        shadow = message.get("textShadow")
+        if isinstance(shadow, bool):
+            try:
+                channel_filter.save_text_shadow(shadow)
+            except (OSError, UnicodeError, channel_filter.FilterError) as error:
+                show(f"Could not save the text shadow setting picked in DCS: {error}")
         self.stamp = ()  # read again, even if the file's time looks the same
 
 
@@ -279,7 +285,8 @@ class DcsLink:
         packet = json.dumps(
             {"speaking": others, "self": own, "notices": notices, "channel": channel, "members": members,
              "prev": previous, "next": following, "list": listing, "colors": colors["primary"],
-             "secondaryColors": colors["secondary"], "brightnessStep": channel_filter.brightness_step()},
+             "secondaryColors": colors["secondary"], "brightnessStep": channel_filter.brightness_step(),
+             "textShadow": channel_filter.text_shadow()},
             ensure_ascii=False,
         )
         self.socket.sendto(packet.encode("utf-8"), ADDRESS)

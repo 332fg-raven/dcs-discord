@@ -1,5 +1,5 @@
--- The main color of each set, as the overlay and the Options page know it, and how a pick reaches
--- the bridge. DCS runs the two in separate Lua environments, so each loads its own copy of this and
+-- The main color of each set and the text shadow, as the overlay and the Options page know them, and
+-- how a pick reaches the bridge. DCS runs the two in separate Lua environments, so each loads its own copy of this and
 -- they share a file.
 
 local lfs   = require('lfs')
@@ -64,6 +64,22 @@ function Colors.get(which)
     return Colors.valid(color) and color or Colors.DEFAULTS[which].speaker_color
 end
 
+-- Whether the text has a shadow: as picked, else as the bridge last said, else it has
+function Colors.shadow()
+    refresh()
+    local on = data.pending.shadow
+    if on == nil then
+        on = data.heard.shadow
+    end
+    return on ~= false
+end
+
+function Colors.pickShadow(on)
+    read()
+    data.pending.shadow, sent = on, nil
+    save()
+end
+
 -- Which set the overlay is showing, as its key last left it
 function Colors.inUse()
     if not inUse or os.clock() - inUseAt >= REREAD then
@@ -80,7 +96,7 @@ function Colors.pick(which, color)
     save()
 end
 
--- Notes the colors in a status packet, and forgets a picked one once settings.ini has it
+-- Notes the colors and shadow in a status packet, and forgets a pick once settings.ini has it
 function Colors.heard(packet)
     refresh()
     local news = {}
@@ -91,35 +107,41 @@ function Colors.heard(packet)
             news[which] = color
         end
     end
+    local shadow = packet.textShadow -- older apps don't send it
+    if type(shadow) == "boolean" and (data.heard.shadow ~= shadow or data.pending.shadow == shadow) then
+        news.shadow = shadow
+    end
     if not next(news) then
         return
     end
 
     read()
-    for which, color in pairs(news) do
-        data.heard[which] = color
-        if data.pending[which] == color then
+    for which, value in pairs(news) do
+        data.heard[which] = value
+        if data.pending[which] == value then
             data.pending[which] = nil
         end
     end
     save()
 end
 
--- Tells the bridge the picked colors, when they change or the bridge does, until it has them
+-- Tells the bridge what was picked, when that changes or the bridge does, until it has them
 function Colors.send(udp, ip, port)
     refresh()
     local primary, secondary = data.pending.primary, data.pending.secondary
-    if not (primary or secondary) then
+    local shadow = data.pending.shadow
+    if not (primary or secondary) and shadow == nil then
         sent = nil
         return
     end
     if not udp or not ip then
         return
     end
-    local key = table.concat({ tostring(primary), tostring(secondary), ip, port }, " ")
+    local key = table.concat({ tostring(primary), tostring(secondary), tostring(shadow), ip, port }, " ")
     if key ~= sent then
         sent = key
-        udp:sendto(JSON:encode({ command = "colors", primary = primary, secondary = secondary }), ip, port)
+        local message = { command = "colors", primary = primary, secondary = secondary, textShadow = shadow }
+        udp:sendto(JSON:encode(message), ip, port)
     end
 end
 

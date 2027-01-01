@@ -5,6 +5,7 @@ cdata = {
     DCSD_JOIN_LEAVE = _("Show join/leave"),
     DCSD_CHANNEL = _("Show channel name"),
     DCSD_AUTO_START = _("Start the DCS-Discord app with DCS, if it is not running"),
+    DCSD_SHADOW = _("Text shadow"),
     DCSD_PRIMARY = _("Primary color"),
     DCSD_SECONDARY = _("Secondary color"),
     DCSD_SAMPLE = _("Sample text"),

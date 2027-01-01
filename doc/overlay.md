@@ -17,6 +17,10 @@ Under **Options > Special > DCS Discord Overlay**, all on by default:
 | Show channel name | A line with your voice channel and the number of people in it, such as "Squadron Ops (5)" |
 | Start the DCS-Discord app with DCS | See [starting with DCS](installation.md#starting-with-dcs) |
 
+**Text shadow**, on by default, draws a thin black shadow behind the text, so that it stays readable
+against a bright sky. It is kept in [`settings.ini`](settings.md#text-shadow): **OK** saves it there
+and **Cancel** drops it.
+
 ## Day and night
 
 The overlay has a primary and a secondary color, such as one for day and one for night. On the

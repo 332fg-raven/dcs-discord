@@ -239,6 +239,17 @@ class DcsLinkTest(TempDirTest):
             self.link.send([])
             self.assertEqual(json.loads(self.dcs.recvfrom(4096)[0])["brightnessStep"], step)
 
+    def test_the_shadow_setting_is_sent_and_saved_when_changed_in_dcs(self):
+        self.link.send([])
+        data, bridge = self.dcs.recvfrom(4096)
+        self.assertIs(json.loads(data)["textShadow"], True)
+        self.dcs.sendto(b'{"command": "colors", "textShadow": false}', bridge)
+        select.select([self.link.socket], [], [], 5)
+        self.link.commands()
+        self.link.send([])
+        self.assertIs(json.loads(self.dcs.recvfrom(4096)[0])["textShadow"], False)
+        self.assertIn("text_shadow = 0", self.config.read_text(encoding="utf-8"))
+
     def test_colors_picked_in_dcs_are_saved_and_sent_back(self):
         self.link.send([])
         bridge = self.dcs.recvfrom(4096)[1]

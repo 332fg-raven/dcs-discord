@@ -69,11 +69,12 @@ The tray app runs this on a worker thread; only the Tk thread touches the window
 
 **UDP protocol.** JSON, one object per datagram.
 - Bridge to DCS: `speaking`, `self`, `notices`, `channel`, `members`, `prev`, `next`, `list`, `colors`,
-  `secondaryColors`, `brightnessStep`.
+  `secondaryColors`, `brightnessStep`, `textShadow`.
 - DCS to bridge: `{"command": "next" | "prev" | "list" | "listPrev" | "listNext" | "listJoin"}`, sent
   to the address the status came from.
-- DCS to bridge: `{"command": "colors", "primary", "secondary"}`, colors picked in DCS as `rrggbb`,
-  sent until the bridge reports them. `DcsLink.commands` handles it, writing settings.ini.
+- DCS to bridge: `{"command": "colors", "primary", "secondary", "textShadow"}`, colors picked in DCS
+  as `rrggbb` and the shadow checkbox, sent until the bridge reports them. `DcsLink.commands` handles
+  it, writing settings.ini.
 
 A protocol change touches `DcsLink.send`, `run_demo`, `receive()` in the GameGUI script and
 `tests/test_bridge.py`. The installed module can be older or newer than the app, so check types and

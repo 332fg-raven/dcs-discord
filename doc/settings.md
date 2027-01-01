@@ -43,6 +43,15 @@ the secondary one. Its defaults are greens: `#80e080`, `#00c000`, `#009000` and 
 A color picked in DCS replaces the four lines of its section. Lines you had typed in yourself are kept
 there as comments.
 
+## Text shadow
+
+The overlay's text has a thin black shadow. To turn it off, here or with **Text shadow** on the
+[Options page](overlay.md#options) in DCS, which changes this line. Do not indent it.
+
+```ini
+text_shadow = 0
+```
+
 ## Brightness step
 
 How much one press of the [brighter or dimmer key](overlay.md#day-and-night) changes the overlay, in

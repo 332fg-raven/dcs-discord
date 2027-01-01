@@ -29,7 +29,7 @@ COLOR = re.compile(r"#?([0-9a-fA-F]{6})(\s+[#;].*)?")  # RRGGBB, optional commen
 COMMENT = re.compile(r"(^|\s+)[#;].*")  # "# ..." or "; ..." after an entry
 # Options for the whole program. They may stand anywhere in the file, but not indented, and are
 # taken out before the rest is read, so they need no [section].
-OPTIONS = re.compile(r"^(debug_discord_events|settings_editor|brightness_step)[ \t]*=(.*)$", re.MULTILINE | re.IGNORECASE)
+OPTIONS = re.compile(r"^(debug_discord_events|settings_editor|brightness_step|text_shadow)[ \t]*=(.*)$", re.MULTILINE | re.IGNORECASE)
 DEFAULT_EDITOR = "notepad.exe %f"
 DEFAULT_BRIGHTNESS_STEP = 5  # percent; as in the GameGUI script
 SECTION = re.compile(r"[ \t]*\[(.+)\]")
@@ -98,6 +98,11 @@ def brightness_step():
     return int(value) if re.fullmatch("[0-9]{1,2}", value) and 1 <= int(value) <= 75 else DEFAULT_BRIGHTNESS_STEP
 
 
+def text_shadow(path=None):
+    """True if the overlay's text has a shadow. On unless settings.ini says otherwise."""
+    return option("text_shadow", path).lower() not in ("0", "no", "false", "off")
+
+
 def load(path=None):
     """Return {server name in lower case: rules}. No file means no filtering."""
     path = path or CONFIG
@@ -146,11 +151,7 @@ def save_colors(which, colors, path=None):
         return
 
     section = COLOR_SECTIONS[which]
-    data = path.read_bytes() if path.exists() else b""
-    bom = "utf-8-sig" if data.startswith(b"\xef\xbb\xbf") else "utf-8"
-    text = data.decode(bom)
-    newline = "\n" if "\n" in text and "\r\n" not in text else "\r\n"
-
+    text, encoding = read_text(path)
     lines, inside, start = [], False, None
     for line in text.splitlines():
         header = SECTION.match(line)
@@ -168,10 +169,44 @@ def save_colors(which, colors, path=None):
         lines += ([""] if lines else []) + [f"[{section}]"]
         start = len(lines)
     lines[start:start] = [f"{key} = #{value}  {SET_BY_DCS}" for key, value in colors.items()]
+    write_lines(path, lines, text, encoding)
+
+
+def save_text_shadow(on, path=None):
+    """Write the shadow setting picked in DCS into settings.ini, leaving the rest as it is."""
+    path = path or CONFIG
+    read(path)  # raises for a broken file, which must not be rewritten
+    if text_shadow(path) == on:
+        return
+
+    text, encoding = read_text(path)
+    lines, start = [], None
+    for line in text.splitlines():
+        found = OPTIONS.match(line)
+        if found and found.group(1).lower() == "text_shadow":
+            start = len(lines) if start is None else start
+        else:
+            lines.append(line)
+    lines.insert(start or 0, f"text_shadow = {int(on)}  {SET_BY_DCS}")
+    write_lines(path, lines, text, encoding)
+    global _options
+    _options = (None, {})  # read again, even if the file's time looks the same
+
+
+def read_text(path):
+    """The file's text, empty if there is none, and its encoding: with or without a BOM."""
+    data = path.read_bytes() if path.exists() else b""
+    encoding = "utf-8-sig" if data.startswith(b"\xef\xbb\xbf") else "utf-8"
+    return data.decode(encoding), encoding
+
+
+def write_lines(path, lines, old, encoding):
+    """Replace the file, keeping the kind of line endings its old text had."""
+    newline = "\n" if "\n" in old and "\r\n" not in old else "\r\n"
 
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")  # so that a half-written file is never left
-    temporary.write_bytes((newline.join(lines) + newline).encode(bom))
+    temporary.write_bytes((newline.join(lines) + newline).encode(encoding))
     os.replace(temporary, path)
 
 

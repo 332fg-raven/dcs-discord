@@ -1,5 +1,5 @@
--- The two color rows on the Options page: "#rrggbb", a sample and DCS's own color picker.
--- The colors live in settings.ini; DCS-Discord-Colors.lua passes them to and from the bridge.
+-- The text shadow checkbox and two color rows on the Options page: "#rrggbb", a sample and DCS's own
+-- color picker. These settings live in settings.ini; DCS-Discord-Colors.lua passes them to and from the bridge.
 -- What is picked here is saved by the dialog's OK button and dropped by Cancel.
 
 local ColorSelector = require('me_select_color') -- the mission editor's picker
@@ -26,7 +26,7 @@ local SWATCHES = {
 }
 
 local page -- the widgets of the page now shown, and what is being edited
-local staged = {} -- "primary" / "secondary" -> color picked, until OK or Cancel
+local staged = {} -- "primary" / "secondary" -> color picked, "shadow" -> on or off, until OK or Cancel
 local hooked = false
 local udp, bridgeIp, bridgePort -- the address is kept, so that OK can send after the page is left
 
@@ -96,10 +96,13 @@ local function hookButtons()
     end
     controller.saveChanges = function(...)
         local ok, err = pcall(function()
-            for which, color in pairs(staged) do
-                if color ~= colors.get(which) then
-                    colors.pick(which, color)
+            for _, which in ipairs(SETS) do
+                if staged[which] and staged[which] ~= colors.get(which) then
+                    colors.pick(which, staged[which])
                 end
+            end
+            if staged.shadow ~= nil and staged.shadow ~= colors.shadow() then
+                colors.pickShadow(staged.shadow)
             end
             staged = {}
             listen()
@@ -229,6 +232,16 @@ local function refreshRow(row)
     end
 end
 
+local function refreshShadow(checkbox)
+    local on = staged.shadow
+    if on == nil then
+        on = colors.shadow()
+    end
+    if checkbox:getState() ~= on then
+        checkbox:setState(on)
+    end
+end
+
 -- Takes what was typed into a row, if it is a color
 local function commit(row)
     local typed = row.hex:getText()
@@ -285,7 +298,10 @@ local function bindRow(container, which)
 end
 
 local function build(container)
-    local built = { picker = createPicker(container), rows = {} }
+    local built = { picker = createPicker(container), rows = {}, shadow = container.textShadow }
+    built.shadow:addChangeCallback(function()
+        staged.shadow = built.shadow:getState()
+    end)
     built.picker.onPick = function(r, g, b)
         if built.picker.which then
             local color = string.format("%02x%02x%02x", r, g, b)
@@ -327,6 +343,7 @@ function Options.show(container)
     page.update = function()
         local ok, err = pcall(function()
             talk()
+            refreshShadow(page.shadow)
             for _, row in ipairs(page.rows) do
                 refreshRow(row)
             end

@@ -21,6 +21,9 @@ local function textTemplate(color)
             ["color"] = color,
             ["font"] = "DejaVuLGCSansCondensed-Bold.ttf",
             ["lineHeight"] = 10,
+            -- keeps the text readable against a bright sky
+            ["shadowColor"] = "0x000000ff",
+            ["shadowOffset"] = { ["horz"] = 1, ["vert"] = 1 },
         } } },
     })
     template["params"]["visible"] = false

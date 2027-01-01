@@ -63,6 +63,17 @@ class ChannelFilterTest(TempDirTest):
         self.assertEqual(channel_filter.load_colors()[0], channel_filter.DEFAULT_COLORS)
         self.assertEqual(channel_filter.load(), {})  # not taken for a server
 
+    def test_saving_the_text_shadow_keeps_the_rest_of_the_file(self):
+        self.assertTrue(channel_filter.text_shadow())
+        self.write(";text_shadow = 1\n[Server]\nskip_channels =\n    AFK\ntext_shadow = off\n")
+        self.assertFalse(channel_filter.text_shadow())
+        channel_filter.save_text_shadow(True)
+        self.assertTrue(channel_filter.text_shadow())
+        text = channel_filter.CONFIG.read_text(encoding="utf-8")
+        self.assertIn(";text_shadow = 1\n", text)
+        self.assertNotIn("off", text)
+        self.assertEqual(channel_filter.load()["server"]["skip_channels"], ["AFK"])
+
     def test_the_picked_color_is_the_speakers_and_white_gives_blue(self):
         self.assertEqual(channel_filter.color_set("ffffff")["current_channel_color"], "879be1")
         self.assertEqual(channel_filter.color_set("ffff00"), channel_filter.DEFAULT_COLORS)

@@ -118,7 +118,7 @@ local function setWindowed(value)
     lastPaint = nil -- redraw
 end
 
--- A copy of a label skin in another color, dimmed to the chosen brightness
+-- A copy of a label skin in another color, dimmed to the chosen brightness, with or without shadow
 local function tinted(template, color, default)
     if not colorStore.valid(color) then
         color = default
@@ -128,7 +128,9 @@ local function tinted(template, color, default)
     end)
     local skin = template:getSkin()
     pcall(function()
-        skin.skinData.states.released[1].text.color = "0x" .. dimmed .. "ff"
+        local text = skin.skinData.states.released[1].text
+        text.color = "0x" .. dimmed .. "ff"
+        text.shadowColor = colorStore.shadow() and "0x000000ff" or "0x00000000"
     end)
     return skin
 end
@@ -139,7 +141,7 @@ local function applyColors()
     end
     local colors = bridgeColors[config.use] or {}
     local default = colorStore.DEFAULTS[config.use]
-    local key = tostring(config.brightness)
+    local key = config.brightness .. " " .. tostring(colorStore.shadow())
     for _, name in ipairs({ "current_channel_color", "speaker_color", "prev_next_channel_color",
         "channel_list_color" }) do
         key = key .. " " .. tostring(colors[name] or default[name])
