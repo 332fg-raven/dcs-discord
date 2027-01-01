@@ -15,6 +15,10 @@ Needs Python 3.9 or later.
 `DCS-Discord.exe` first. Before `py bridge\app.py`, exit the installed app yourself: only one tray app can
 run at a time.
 
+`py dev-tools\uninstall.py` removes only the DCS module, from every DCS folder that has it, for example to
+check whether it affects DCS's performance. The app and your settings stay. `--dcs <folder>` limits it to
+one folder.
+
 `dev-tools\start-bridge.bat --demo` sends made-up speakers, to check the overlay without Discord.
 
 ## Building the installer
@@ -73,5 +77,5 @@ the `release` environment, which only `main` may use, and never pass it to `ci.y
 | `bridge` | The Python app: Discord connection, tray and settings |
 | `dcs` | The DCS module and hook |
 | `installer` | Inno Setup script and build script |
-| `dev-tools` | Batch files for running from source |
+| `dev-tools` | Scripts for running from source |
 | `doc` | This documentation |

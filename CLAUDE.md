@@ -55,7 +55,7 @@ Lua 5.1. Lua behaviour has no tests, so say when a change has not been tried in 
 | `dcs/Mods/Services/DCS-Discord/` | `Scripts/` overlay and key bindings, `UI/`, `Options/`, `Input/`, `entry.lua` |
 | `installer/` | `build.ps1` (PyInstaller, then Inno Setup) and the `.iss` script |
 | `.signpath/` | SignPath artifact configurations; copies of what is entered on signpath.io |
-| `dev-tools/` | Batch files for running from source |
+| `dev-tools/` | Batch files for running from source; `uninstall.py` removes the module from DCS |
 | `.github/` | CI, release workflow, release notes script, PR template |
 
 ## How it works
@@ -68,9 +68,12 @@ the one exception is the channel list's people counts (`refresh_list`), read onl
 The tray app runs this on a worker thread; only the Tk thread touches the window (`App.requests`).
 
 **UDP protocol.** JSON, one object per datagram.
-- Bridge to DCS: `speaking`, `self`, `notices`, `channel`, `members`, `prev`, `next`, `list`, `colors`.
+- Bridge to DCS: `speaking`, `self`, `notices`, `channel`, `members`, `prev`, `next`, `list`, `colors`,
+  `secondaryColors`, `brightnessStep`.
 - DCS to bridge: `{"command": "next" | "prev" | "list" | "listPrev" | "listNext" | "listJoin"}`, sent
   to the address the status came from.
+- DCS to bridge: `{"command": "colors", "primary", "secondary"}`, colours picked in DCS as `rrggbb`,
+  sent until the bridge reports them. `DcsLink.commands` handles it, writing settings.ini.
 
 A protocol change touches `DcsLink.send`, `run_demo`, `receive()` in the GameGUI script and
 `tests/test_bridge.py`. The installed module can be older or newer than the app, so check types and
@@ -79,6 +82,11 @@ tolerate missing fields, as `receive()` does.
 **Overlay.** `onSimulationFrame` runs controls, receive, auto-start and paint inside one `pcall`; the
 first error disables the overlay and is logged once to `dcs.log`. It repaints only when the content
 changes. DCS destroys hidden windows, so hiding means sizing to zero.
+
+**Colours.** settings.ini holds both sets. The overlay picks the active one and dims it; the Options page
+(`DCS-Discord-Options.lua`) shows and picks the main colours. DCS gives it a Lua environment of its own, so it
+shares them with the overlay through `DCS-Discord-Colors.lua` and `Config/DCSDiscordColors.lua`, and talks to
+the bridge itself when no mission is running.
 
 **Key bindings.** DCS does not tell Lua when a plugin command fires, so `DCS-Discord-Controls.lua`
 builds its own input layer from the player's bindings.
@@ -105,9 +113,11 @@ setup, then falls back to the path in `app_path.lua`. An install from source has
 
 | Value | Places |
 |---|---|
-| Port 7788 | `ADDRESS` in `dcs_discord.py`, `PORT` in the GameGUI script |
-| Command numbers -9301 to -9307 | `Input/*/default.lua`, `COMMANDS` in `DCS-Discord-Controls.lua` |
+| Port 7788 | `ADDRESS` in `dcs_discord.py`, `PORT` in `DCS-Discord-Colors.lua` |
+| Command numbers -9301 to -9310 | `Input/*/default.lua`, `COMMANDS` in `DCS-Discord-Controls.lua` |
 | An in-game option | `optionsDb.lua`, `options.dlg` (`<name>Checkbox`), `optionsData.lua` (label), `option("<name>")` |
+| Default colours | `default_colors` in `channel_filter.py`, `DEFAULTS` in `DCS-Discord-Colors.lua` |
+| Default brightness step | `DEFAULT_BRIGHTNESS_STEP` in `channel_filter.py`, `brightnessStep` in the GameGUI script |
 | Notice limit | `MAX_NOTICES` in `dcs_discord.py` and the GameGUI script |
 | Channel list rows | `MAX_LIST_ROWS` in `dcs_discord.py` and the GameGUI script |
 | Mutex name, AppUserModelID | `MUTEX`, `APP_ID` in `app.py`; `installer/DCS-Discord.iss` |

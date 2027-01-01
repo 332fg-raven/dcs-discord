@@ -1,3 +1,5 @@
+import re
+
 import channel_filter
 
 from . import ROOT
@@ -36,6 +38,49 @@ class ChannelFilterTest(TempDirTest):
         self.assertEqual(colors["current_channel_color"],
                          channel_filter.DEFAULT_COLORS["current_channel_color"])
         self.assertEqual(len(problems), 1)
+
+    def test_saving_colors_keeps_the_rest_of_the_file(self):
+        green = channel_filter.color_set("40ff40")
+        self.write("; my notes\n[Colors]\nspeaker_color = #123456\n[Server]\nskip_channels =\n    AFK\n")
+        channel_filter.save_colors("primary", green)
+        self.assertEqual(channel_filter.load_colors(), (green, []))
+        self.assertEqual(list(channel_filter.load()), ["server"])
+        text = self.config.read_text(encoding="utf-8")
+        self.assertIn("; my notes", text)
+        self.assertIn(";speaker_color = #123456", text)  # typed by hand, so kept as a comment
+
+        channel_filter.save_colors("primary", channel_filter.color_set("ff4040"))
+        text = self.config.read_text(encoding="utf-8")
+        self.assertNotIn(green["speaker_color"], text)  # the app's own lines are just replaced
+        self.assertEqual(text.count("speaker_color"), 2)
+
+    def test_the_secondary_set_has_its_own_section_and_default(self):
+        self.assertEqual(channel_filter.load_colors(which="secondary")[0]["speaker_color"],
+                         channel_filter.SECONDARY_COLOR)
+        channel_filter.save_colors("secondary", channel_filter.color_set("ffb000"))
+        self.assertEqual(channel_filter.load_colors(which="secondary")[0],
+                         channel_filter.color_set("ffb000"))
+        self.assertEqual(channel_filter.load_colors()[0], channel_filter.DEFAULT_COLORS)
+        self.assertEqual(channel_filter.load(), {})  # not taken for a server
+
+    def test_the_picked_color_is_the_speakers_and_white_gives_blue(self):
+        self.assertEqual(channel_filter.color_set("ffffff")["current_channel_color"], "879be1")
+        self.assertEqual(channel_filter.color_set("ffff00"), channel_filter.DEFAULT_COLORS)
+        self.assertEqual(list(channel_filter.color_set("00c000").values()),
+                         ["80e080", "00c000", "009000", "009000"])
+
+    def test_a_broken_file_is_not_rewritten(self):
+        self.write("not a settings file")
+        with self.assertRaises(channel_filter.FilterError):
+            channel_filter.save_colors("primary", channel_filter.color_set("ff4040"))
+        self.assertEqual(self.config.read_text(encoding="utf-8"), "not a settings file")
+
+    def test_dcs_starts_with_the_same_default_colors(self):
+        lua = (ROOT / "dcs/Mods/Services/DCS-Discord/Scripts/DCS-Discord-Colors.lua").read_text("utf-8")
+        for which in ("primary", "secondary"):
+            table = re.search(which + r" = \{(.*?)\}", lua, re.DOTALL).group(1)
+            self.assertEqual(dict(re.findall(r'(\w+_color) *= "(\w+)"', table)),
+                             channel_filter.default_colors(which))
 
     def test_program_options_need_no_section(self):
         self.write("debug_discord_events = yes  # for now\n[Server]\nskip_channels = AFK\n")

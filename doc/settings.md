@@ -30,10 +30,26 @@ As `#RRGGBB`. These are the defaults:
 
 ```ini
 [colors]
-current_channel_color   = #879be1    # your voice channel and the selected one in the list
-speaker_color           = #ffffff    # who is speaking
-prev_next_channel_color = #e0e0e0    # < previous | next >
-channel_list_color      = #e0e0e0    # other channels in the channel list
+current_channel_color   = #ffff80    # your voice channel and the selected one in the list
+speaker_color           = #ffff00    # who is speaking
+prev_next_channel_color = #bfbf00    # < previous | next >
+channel_list_color      = #bfbf00    # other channels in the channel list
+```
+
+There are two sets: `[colors]` is the primary one, and `[colors_secondary]`, with the same four lines,
+the secondary one. Its defaults are greens: `#80e080`, `#00c000`, `#009000` and `#009000`.
+[In DCS](overlay.md#day-and-night) a key switches between the two, and you can pick each one's colour.
+
+A colour picked in DCS replaces the four lines of its section. Lines you had typed in yourself are kept
+there as comments.
+
+## Brightness step
+
+How much one press of the [brighter or dimmer key](overlay.md#day-and-night) changes the overlay, in
+percent, from 1 to 75. The default is 5. Do not indent the line.
+
+```ini
+brightness_step = 5
 ```
 
 ## Channel filters

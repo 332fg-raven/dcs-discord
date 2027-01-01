@@ -23,6 +23,28 @@ local function checkbox(y, text)
     return widget("CheckBox", "checkBoxSkin_options", LEFT, y, 500, 20, text)
 end
 
+local function caption(y, text)
+    return widget("Static", "staticOptionsCaptionSkin", LEFT, y, 210, 25, text)
+end
+
+-- Shows ">" beside the colour the overlay is using
+local function mark(y)
+    return widget("Static", "staticOptionsCaptionSkin", LEFT - 20, y, 15, 25)
+end
+
+-- A row of colour widgets: "#rrggbb" to type in, a sample in that colour and the button for the picker
+local function hex(y)
+    return widget("EditBox", "editBoxSkin_ME", LEFT + 140, y, 90, 25)
+end
+
+local function sample(y)
+    return widget("Static", "staticSkin2", LEFT + 245, y, 160, 25, "$DCSD_SAMPLE")
+end
+
+local function pick(y)
+    return widget("Button", "buttonSkinGrayNew", LEFT + 415, y, 120, 25, "$DCSD_PICK")
+end
+
 local panel = widget("Panel", "panelSkin", 0, 0, 974, 600)
 panel["children"] = {
     ["titleLabel"]      = widget("Static", "staticOptionsTitleSkin", LEFT, 30, 700, 24, "$DCSD_TITLE"),
@@ -31,9 +53,21 @@ panel["children"] = {
     ["showJoinLeaveCheckbox"] = widget("CheckBox", "checkBoxSkin_options", LEFT, 140, 500, 20, "$DCSD_JOIN_LEAVE"),
     ["showChannelCheckbox"]   = widget("CheckBox", "checkBoxSkin_options", LEFT, 170, 500, 20, "$DCSD_CHANNEL"),
     ["autoStartCheckbox"]     = widget("CheckBox", "checkBoxSkin_options", LEFT, 200, 500, 20, "$DCSD_AUTO_START"),
-    ["keysLabel"]             = widget("Static", "staticSkin2", LEFT, 250, 850, 24, "$DCSD_KEYS"),
-    ["keys2Label"]            = widget("Static", "staticSkin2", LEFT, 275, 850, 24, "$DCSD_KEYS_2"),
-    ["keys3Label"]            = widget("Static", "staticSkin2", LEFT, 300, 850, 24, "$DCSD_KEYS_3"),
+    ["primaryMark"]     = mark(250),
+    ["secondaryMark"]   = mark(285),
+    ["primaryLabel"]    = caption(250, "$DCSD_PRIMARY"),
+    ["primaryHex"]      = hex(250),
+    ["primarySample"]   = sample(250),
+    ["primaryPick"]     = pick(250),
+    ["secondaryLabel"]  = caption(285, "$DCSD_SECONDARY"),
+    ["secondaryHex"]    = hex(285),
+    ["secondarySample"] = sample(285),
+    ["secondaryPick"]   = pick(285),
+    ["colorsLabel"]     = widget("Static", "staticSkin2", LEFT, 320, 540, 24, "$DCSD_COLORS"),
+    ["keysLabel"]             = widget("Static", "staticSkin2", LEFT, 370, 850, 24, "$DCSD_KEYS"),
+    ["keys2Label"]            = widget("Static", "staticSkin2", LEFT, 395, 850, 24, "$DCSD_KEYS_2"),
+    ["keys3Label"]            = widget("Static", "staticSkin2", LEFT, 420, 850, 24, "$DCSD_KEYS_3"),
+    ["keys4Label"]            = widget("Static", "staticSkin2", LEFT, 445, 850, 24, "$DCSD_KEYS_4"),
 }
 
 dialog = {

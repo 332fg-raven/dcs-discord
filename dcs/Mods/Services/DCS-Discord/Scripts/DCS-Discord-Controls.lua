@@ -20,6 +20,9 @@ local COMMANDS = {
     [-9305] = "listPrev",
     [-9306] = "listNext",
     [-9307] = "listJoin",
+    [-9308] = "brighter",
+    [-9309] = "dimmer",
+    [-9310] = "toggleColors",
 }
 
 local PROFILE = 'DCS-Discord' -- also the name of our input layer

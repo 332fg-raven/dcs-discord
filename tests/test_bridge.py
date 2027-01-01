@@ -231,3 +231,22 @@ class DcsLinkTest(TempDirTest):
         self.dcs.sendto(b'{"command": "next"}', bridge)
         select.select([self.link.socket], [], [], 5)
         self.assertEqual(self.link.commands(), ["next"])
+
+    def test_brightness_step_comes_from_settings(self):
+        for line, step in (("", 5), ("brightness_step = 2  # fine", 2), ("brightness_step = 200", 5)):
+            self.config.write_text(line, encoding="utf-8")
+            dcs_discord.channel_filter._options = (None, {})  # the file's time may look the same
+            self.link.send([])
+            self.assertEqual(json.loads(self.dcs.recvfrom(4096)[0])["brightnessStep"], step)
+
+    def test_colors_picked_in_dcs_are_saved_and_sent_back(self):
+        self.link.send([])
+        bridge = self.dcs.recvfrom(4096)[1]
+        self.dcs.sendto(b'{"command": "colors", "secondary": "FF4040", "primary": "red"}', bridge)
+        select.select([self.link.socket], [], [], 5)
+        self.assertEqual(self.link.commands(), [])  # dealt with by the link itself
+        self.link.send([])
+        packet = json.loads(self.dcs.recvfrom(4096)[0])
+        self.assertEqual(packet["secondaryColors"], dcs_discord.channel_filter.color_set("ff4040"))
+        self.assertEqual(packet["colors"], dcs_discord.channel_filter.DEFAULT_COLORS)
+        self.assertNotIn("[colors]\n", self.config.read_text(encoding="utf-8"))  # "red" is not a colour

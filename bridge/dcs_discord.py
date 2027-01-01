@@ -5,6 +5,7 @@ import argparse
 import ctypes
 import json
 import os
+import re
 import socket
 import sys
 import time
@@ -17,7 +18,7 @@ import channel_filter
 from log import show
 from version import version
 
-ADDRESS = ("127.0.0.1", 7788)  # must match PORT in DCS-Discord-GameGUI.lua
+ADDRESS = ("127.0.0.1", 7788)  # must match PORT in DCS-Discord-Colors.lua
 HEARTBEAT = 0.5  # seconds
 MAX_NAMES = 10
 MAX_NAME_LENGTH = 32
@@ -209,11 +210,11 @@ class VoiceChannel:
 
 
 class Colors:
-    """The overlay colours, read again whenever settings.ini changes."""
+    """The two sets of overlay colours, read again whenever settings.ini changes."""
 
     def __init__(self):
         self.stamp = ()
-        self.values = {}
+        self.values = {}  # "primary" and "secondary" -> colours by name
 
     def current(self):
         try:
@@ -222,10 +223,25 @@ class Colors:
             stamp = None
         if stamp != self.stamp:
             self.stamp = stamp
-            self.values, problems = channel_filter.load_colors()
-            for problem in problems:
+            found = []
+            for which in channel_filter.COLOR_SECTIONS:
+                self.values[which], problems = channel_filter.load_colors(which=which)
+                found += [problem for problem in problems if problem not in found]
+            for problem in found:
                 show(problem)
         return self.values
+
+    def choose(self, message):
+        """Save the colours picked in DCS. A set the message does not name is left as it is."""
+        for which in channel_filter.COLOR_SECTIONS:
+            main = message.get(which)
+            if not isinstance(main, str) or not re.fullmatch("[0-9a-fA-F]{6}", main):
+                continue
+            try:
+                channel_filter.save_colors(which, channel_filter.color_set(main.lower()))
+            except (OSError, UnicodeError, channel_filter.FilterError) as error:
+                show(f"Could not save the colour picked in DCS: {error}")
+        self.stamp = ()  # read again, even if the file's time looks the same
 
 
 FD_READ = 1
@@ -259,9 +275,11 @@ class DcsLink:
              listing=None):
         notices = list(notices)
         previous, following = neighbours
+        colors = self.colors.current()
         packet = json.dumps(
             {"speaking": others, "self": own, "notices": notices, "channel": channel, "members": members,
-             "prev": previous, "next": following, "list": listing, "colors": self.colors.current()},
+             "prev": previous, "next": following, "list": listing, "colors": colors["primary"],
+             "secondaryColors": colors["secondary"], "brightnessStep": channel_filter.brightness_step()},
             ensure_ascii=False,
         )
         self.socket.sendto(packet.encode("utf-8"), ADDRESS)
@@ -276,7 +294,8 @@ class DcsLink:
         self.last_notices = notices
 
     def commands(self):
-        """Commands DCS has sent since the last call."""
+        """Commands DCS has sent since the last call. Colour choices are applied here, as they
+        don't need Discord and mustn't be dropped with old key presses."""
         self._reset_readable()  # before reading, so that nothing arriving now is missed
         found = []
         while True:
@@ -287,9 +306,14 @@ class DcsLink:
             except ConnectionResetError:
                 continue  # Windows reports that nothing was listening when we last sent
             try:
-                found.append(json.loads(data)["command"])
+                message = json.loads(data)
+                command = message["command"]
             except (ValueError, KeyError, TypeError):
-                pass
+                continue
+            if command == "colors":
+                self.colors.choose(message)
+            else:
+                found.append(command)
 
     def heartbeat_due(self):
         return self.until_heartbeat() == 0
@@ -625,6 +649,7 @@ def run_demo(link):
                 listing = picker.view("2", 4) if number >= 2 else None  # shown half of the time
                 link.send(*turn, channel="Demo flight", members=4, neighbours=("Demo tanker", "Demo strike"),
                           listing=listing)
+                link.commands()  # only the colours matter here
                 time.sleep(HEARTBEAT)
             picker.move(1)
 
@@ -667,6 +692,7 @@ def run_bridge(link, on_status=lambda text: None):
         on_status("Waiting for Discord")
         link.send([])
         time.sleep(5)
+        link.commands()  # colours chosen in DCS apply without Discord; key presses are dropped
 
 
 if __name__ == "__main__":

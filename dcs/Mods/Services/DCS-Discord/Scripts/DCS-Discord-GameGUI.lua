@@ -17,8 +17,6 @@ local Tools        = require('tools')
 local JSON         = loadfile("Scripts\\JSON.lua")()
 
 local MOD_FOLDER = lfs.writedir() .. [[Mods\Services\DCS-Discord\]]
-local CONFIG     = lfs.writedir() .. 'Config/DCSDiscordConfig.lua' -- remembers the position
-local PORT       = 7788
 local X, Y       = 20, 200 -- starting position of the overlay
 local HEADER     = 20      -- height of the title bar in windowed mode
 local WIDTH      = 420 -- wide enough for two channel names on one line
@@ -29,15 +27,24 @@ local MAX_LIST_ROWS = 15 -- of the channel list
 local HOLD       = 0.5 -- seconds a name stays after speech stops, to stop flicker
 local TIMEOUT    = 3   -- seconds without a packet before all names are dropped
 local CHANGED    = 3   -- seconds the channel name shows after a change, if it is otherwise off
+local MIN_BRIGHTNESS = 25
+local FLASH_SHOWN = 2 -- seconds a change of brightness or colours is named
+local NOTICE_COLOR = "b0b0b0" -- joined and left have no setting
 local LAUNCH_AFTER = 8 -- seconds of silence before the app is started; it sends at least every 5
 local APP_PATH   = MOD_FOLDER .. 'app_path.lua' -- written by the installer
+local colorStore = dofile(MOD_FOLDER .. [[Scripts\DCS-Discord-Colors.lua]])
 
 local window, box, udp
 local clearSkin, windowedSkin
-local config             -- { x, y }: top left corner of the names
+-- position of the names, brightness in percent and which colour set is in use
+local config
 local windowed = false   -- true while the overlay has a title bar and can be dragged
 local nameSkin, noticeSkin, channelSkin, neighbourSkin, listSkin
-local colorsApplied      -- the colours from settings.ini now in use
+local bridgeColors = {}  -- "primary" and "secondary" -> colours, as last received
+local colorsApplied      -- the colours and brightness now in use
+local brightnessStep = 5 -- percent per key press, until the bridge says what settings.ini has
+local flash              -- a line naming what a key just changed
+local flashUntil = 0
 local rows = {}
 local speaking = {}  -- names of others in the last packet
 local myName         -- your name, while you are speaking
@@ -67,6 +74,20 @@ local function option(name)
     return not ok or value ~= false
 end
 
+local function loadConfig()
+    if config then
+        return
+    end
+    local tbl = Tools.safeDoFile(colorStore.CONFIG, false)
+    config = tbl and tbl.config or { x = X, y = Y }
+    config.brightness = tonumber(config.brightness) or 100
+    config.use = config.use == "secondary" and "secondary" or "primary"
+end
+
+local function saveConfig()
+    U.saveInFile(config, 'config', colorStore.CONFIG)
+end
+
 local function onMoved()
     if not windowed then
         return
@@ -82,7 +103,7 @@ local function onMoved()
 
     if config.x ~= insideX or config.y ~= insideY + HEADER then
         config.x, config.y = insideX, insideY + HEADER
-        U.saveInFile(config, 'config', CONFIG)
+        saveConfig()
     end
 end
 
@@ -97,19 +118,83 @@ local function setWindowed(value)
     lastPaint = nil -- redraw
 end
 
-local function createWindow()
-    local tbl = Tools.safeDoFile(CONFIG, false)
-    config = tbl and tbl.config or { x = X, y = Y }
+-- A copy of a label skin in another colour, dimmed to the chosen brightness
+local function tinted(template, color, default)
+    if not colorStore.valid(color) then
+        color = default
+    end
+    local dimmed = color:gsub("%x%x", function(part)
+        return string.format("%02x", math.floor(tonumber(part, 16) * config.brightness / 100 + 0.5))
+    end)
+    local skin = template:getSkin()
+    pcall(function()
+        skin.skinData.states.released[1].text.color = "0x" .. dimmed .. "ff"
+    end)
+    return skin
+end
 
+local function applyColors()
+    if not window then
+        return -- the Options page can hear from the bridge before there is a mission
+    end
+    local colors = bridgeColors[config.use] or {}
+    local default = colorStore.DEFAULTS[config.use]
+    local key = tostring(config.brightness)
+    for _, name in ipairs({ "current_channel_color", "speaker_color", "prev_next_channel_color",
+        "channel_list_color" }) do
+        key = key .. " " .. tostring(colors[name] or default[name])
+    end
+    if key == colorsApplied then
+        return
+    end
+    colorsApplied = key
+
+    local function skin(template, name)
+        return tinted(window[template], colors[name], default[name])
+    end
+    channelSkin = skin("channelTemplate", "current_channel_color")
+    nameSkin = skin("nameTemplate", "speaker_color")
+    neighbourSkin = skin("neighbourTemplate", "prev_next_channel_color")
+    listSkin = skin("listTemplate", "channel_list_color")
+    noticeSkin = tinted(window.noticeTemplate, NOTICE_COLOR, NOTICE_COLOR)
+    lastPaint = nil -- redraw
+end
+
+local function showChange(text)
+    saveConfig()
+    flash, flashUntil = text, os.clock() + FLASH_SHOWN
+    applyColors()
+end
+
+local function changeBrightness(step)
+    config.brightness = math.max(MIN_BRIGHTNESS, math.min(config.brightness + step, 100))
+    showChange("Brightness " .. config.brightness .. "%")
+end
+
+local function toggleColors()
+    config.use = config.use == "primary" and "secondary" or "primary"
+    showChange(config.use == "primary" and "Primary colour" or "Secondary colour")
+end
+
+local function openSocket()
+    if udp then
+        return
+    end
+    udp = socket.udp()
+    local ok, err = udp:setsockname("127.0.0.1", colorStore.PORT)
+    if not ok then
+        log.write('DCS-Discord', log.ERROR, "Can't listen on UDP port " .. colorStore.PORT .. ": " .. tostring(err))
+    end
+    udp:settimeout(0)
+end
+
+local function createWindow()
+    loadConfig()
     window = DialogLoader.spawnDialogFromFile(MOD_FOLDER .. [[UI\DCS-Discord-Overlay.dlg]])
     box = window.Box
 
-    nameSkin = window.nameTemplate:getSkin()
-    noticeSkin = window.noticeTemplate:getSkin()
-    channelSkin = window.channelTemplate:getSkin()
-    neighbourSkin = window.neighbourTemplate:getSkin()
-    listSkin = window.listTemplate:getSkin()
-    for i = 1, 2 + MAX_LIST_ROWS + MAX_ROWS + MAX_NOTICES do
+    applyColors()
+    for i = 1, 3 + MAX_LIST_ROWS + MAX_ROWS + MAX_NOTICES do
         rows[i] = Static.new()
         box:insertWidget(rows[i])
     end
@@ -121,38 +206,7 @@ local function createWindow()
     window:setSize(0, 0)
     window:setVisible(true) -- DCS destroys hidden windows, so "hidden" is done by sizing to zero
 
-    udp = socket.udp()
-    local ok, err = udp:setsockname("127.0.0.1", PORT)
-    if not ok then
-        log.write('DCS-Discord', log.ERROR, "Can't listen on UDP port " .. PORT .. ": " .. tostring(err))
-    end
-    udp:settimeout(0)
-end
-
--- A copy of a label skin in another colour; the template's own colour if that isn't possible
-local function tinted(template, color)
-    local skin = template:getSkin()
-    if type(color) == "string" and color:match("^%x%x%x%x%x%x$") then
-        pcall(function()
-            skin.skinData.states.released[1].text.color = "0x" .. color .. "ff"
-        end)
-    end
-    return skin
-end
-
-local function applyColors(colors)
-    local key = tostring(colors.current_channel_color) .. tostring(colors.speaker_color)
-        .. tostring(colors.prev_next_channel_color) .. tostring(colors.channel_list_color)
-    if key == colorsApplied then
-        return
-    end
-    colorsApplied = key
-
-    channelSkin = tinted(window.channelTemplate, colors.current_channel_color)
-    nameSkin = tinted(window.nameTemplate, colors.speaker_color)
-    neighbourSkin = tinted(window.neighbourTemplate, colors.prev_next_channel_color)
-    listSkin = tinted(window.listTemplate, colors.channel_list_color)
-    lastPaint = nil -- redraw
+    openSocket()
 end
 
 local function receive()
@@ -169,7 +223,15 @@ local function receive()
             heard = true
             bridgeIp, bridgePort = ip, port
             if type(packet.colors) == "table" then
-                applyColors(packet.colors)
+                bridgeColors.primary = packet.colors
+                if type(packet.secondaryColors) == "table" then -- older apps have only one set
+                    bridgeColors.secondary = packet.secondaryColors
+                end
+                colorStore.heard(packet)
+                applyColors()
+            end
+            if type(packet.brightnessStep) == "number" then
+                brightnessStep = math.max(1, math.min(math.floor(packet.brightnessStep), 75))
             end
             speaking = packet.speaking
             if type(packet.channel) == "string" and packet.channel ~= channelName then
@@ -227,6 +289,9 @@ local function paint()
     -- everything to draw, top to bottom, as { text, skin }
     local lines = {}
     local justChanged = changedAt and os.clock() - changedAt < CHANGED
+    if option("enabled") and os.clock() < flashUntil then
+        table.insert(lines, { flash, nameSkin })
+    end
     if option("enabled") and channel and (option("showChannel") or justChanged) then
         table.insert(lines, { channel, channelSkin })
         if justChanged and neighbours and not list then
@@ -289,7 +354,7 @@ local controls = dofile(MOD_FOLDER .. [[Scripts\DCS-Discord-Controls.lua]])
 
 -- Asks the bridge to do something; does nothing until the bridge has been heard from
 local function send(command)
-    if bridgeIp then
+    if udp and bridgeIp then
         udp:sendto(JSON:encode({ command = command }), bridgeIp, bridgePort)
     end
 end
@@ -303,7 +368,22 @@ local function sendList(command)
     end
 end
 
+local function dim(direction)
+    return function()
+        if option("enabled") then
+            changeBrightness(direction * brightnessStep)
+        end
+    end
+end
+
 controls.actions = {
+    toggleColors = function()
+        if option("enabled") then
+            toggleColors()
+        end
+    end,
+    brighter = dim(1),
+    dimmer = dim(-1),
     toggleList = sendList("list"),
     listPrev = sendList("listPrev"),
     listNext = sendList("listNext"),
@@ -374,8 +454,16 @@ end
 
 local callbacks = {
     onSimulationStart = controls.rebuild,
-    onSimulationStop = controls.remove,
 }
+
+function callbacks.onSimulationStop()
+    controls.remove()
+    -- there are no frames outside a mission, so the port is left to the Options page
+    if udp then
+        udp:close()
+        udp = nil
+    end
+end
 
 function callbacks.onSimulationFrame()
     if failed then
@@ -389,7 +477,9 @@ function callbacks.onSimulationFrame()
         end
         controls.frame()
         updateTitle()
+        openSocket()
         receive()
+        colorStore.send(udp, bridgeIp, bridgePort)
         autoStart()
         paint()
     end)

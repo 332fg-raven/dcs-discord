@@ -13,20 +13,46 @@ else:  # from source: a file in the current folder wins over the project's
     if not CONFIG.is_file():
         CONFIG = Path(__file__).resolve().parent.parent / "settings.ini"
 KEYS = ("allow_channels", "skip_channels")
-COLORS_SECTION = "colors"  # every other section is a server
-DEFAULT_COLORS = {
-    "current_channel_color": "879be1",
-    "speaker_color": "ffffff",
-    "prev_next_channel_color": "e0e0e0",
-    "channel_list_color": "e0e0e0",
+# The two colour sets in settings.ini. Every other section is a server.
+COLOR_SECTIONS = {"primary": "colors", "secondary": "colors_secondary"}
+DEFAULT_COLORS = {  # the primary set: yellow
+    "current_channel_color": "ffff80",
+    "speaker_color": "ffff00",
+    "prev_next_channel_color": "bfbf00",
+    "channel_list_color": "bfbf00",
 }
+WHITE_COLORS = ("879be1", "ffffff", "e0e0e0", "e0e0e0")  # for white, which has no lighter shade
+SECONDARY_COLOR = "00c000"  # the secondary set starts as a dim green, for night
+DARK_COLORS = ("00008b", "000000", "202020", "202020")  # for black, which has no lighter or darker shade
+SET_BY_DCS = "# set in DCS"  # marks the lines the app wrote, which it may replace
 COLOR = re.compile(r"#?([0-9a-fA-F]{6})(\s+[#;].*)?")  # RRGGBB, optional comment
 COMMENT = re.compile(r"(^|\s+)[#;].*")  # "# ..." or "; ..." after an entry
 # Options for the whole program. They may stand anywhere in the file, but not indented, and are
 # taken out before the rest is read, so they need no [section].
-OPTIONS = re.compile(r"^(debug_discord_events|settings_editor)[ \t]*=(.*)$", re.MULTILINE | re.IGNORECASE)
+OPTIONS = re.compile(r"^(debug_discord_events|settings_editor|brightness_step)[ \t]*=(.*)$", re.MULTILINE | re.IGNORECASE)
 DEFAULT_EDITOR = "notepad.exe %f"
+DEFAULT_BRIGHTNESS_STEP = 5  # percent; as in the GameGUI script
+SECTION = re.compile(r"[ \t]*\[(.+)\]")
 _options = (None, {})  # (when the file was changed, the options read then)
+
+
+def color_set(main):
+    """The four colours that go with the one picked in DCS, which is the speakers' colour.
+
+    White gives blue and white. Otherwise your channel is lighter and the others darker.
+    """
+    if main == "ffffff":
+        return dict(zip(DEFAULT_COLORS, WHITE_COLORS))
+    if main == "000000":
+        return dict(zip(DEFAULT_COLORS, DARK_COLORS))
+    parts = [int(main[i:i + 2], 16) for i in (0, 2, 4)]
+    lighter = "".join(f"{(part + 256) // 2:02x}" for part in parts)
+    darker = "".join(f"{int(part * 0.75 + 0.5):02x}" for part in parts)
+    return dict(zip(DEFAULT_COLORS, (lighter, main, darker, darker)))
+
+
+def default_colors(which):
+    return dict(DEFAULT_COLORS) if which == "primary" else color_set(SECONDARY_COLOR)
 
 
 class FilterError(Exception):
@@ -66,13 +92,19 @@ def debug_events():
     return option("debug_discord_events").lower() in ("1", "yes", "true", "on")
 
 
+def brightness_step():
+    """Percent one press of the brighter or dimmer key changes the text by, from 1 to 75."""
+    value = option("brightness_step").rstrip("% ")
+    return int(value) if re.fullmatch("[0-9]{1,2}", value) and 1 <= int(value) <= 75 else DEFAULT_BRIGHTNESS_STEP
+
+
 def load(path=None):
     """Return {server name in lower case: rules}. No file means no filtering."""
     path = path or CONFIG
     parser = read(path)
     servers = {}
     for server in parser.sections() if parser else []:
-        if server.casefold() == COLORS_SECTION:
+        if server.casefold() in COLOR_SECTIONS.values():
             continue
         rules = parser[server]
         if set(rules) - set(KEYS):
@@ -81,16 +113,16 @@ def load(path=None):
     return servers
 
 
-def load_colors(path=None):
+def load_colors(path=None, which="primary"):
     """Return (colours as RRGGBB by name, list of problems). Anything unusable keeps its default."""
     path = path or CONFIG
-    colors, problems = dict(DEFAULT_COLORS), []
+    colors, problems = default_colors(which), []
     try:
         parser = read(path)
     except FilterError as error:
         return colors, [str(error)]
     for section in parser.sections() if parser else []:
-        if section.casefold() != COLORS_SECTION:
+        if section.casefold() != COLOR_SECTIONS[which]:
             continue
         for key, value in parser[section].items():
             match = COLOR.fullmatch(value.strip())
@@ -101,6 +133,46 @@ def load_colors(path=None):
             else:
                 colors[key] = match.group(1).lower()
     return colors, problems
+
+
+def save_colors(which, colors, path=None):
+    """Write a colour set into settings.ini, leaving the rest of the file as it is.
+
+    A colour typed in by hand is kept as a comment, so that picking one in DCS doesn't lose it.
+    """
+    path = path or CONFIG
+    read(path)  # raises for a broken file, which must not be rewritten
+    if load_colors(path, which) == (colors, []):
+        return
+
+    section = COLOR_SECTIONS[which]
+    data = path.read_bytes() if path.exists() else b""
+    bom = "utf-8-sig" if data.startswith(b"\xef\xbb\xbf") else "utf-8"
+    text = data.decode(bom)
+    newline = "\n" if "\n" in text and "\r\n" not in text else "\r\n"
+
+    lines, inside, start = [], False, None
+    for line in text.splitlines():
+        header = SECTION.match(line)
+        if header:
+            inside = header.group(1).casefold() == section
+        key, equals, value = line.partition("=")
+        if inside and equals and key.strip().lower() in colors:
+            if value.rstrip().endswith(SET_BY_DCS):
+                continue
+            line = ";" + line
+        lines.append(line)
+        if header and inside:
+            start = len(lines)
+    if start is None:
+        lines += ([""] if lines else []) + [f"[{section}]"]
+        start = len(lines)
+    lines[start:start] = [f"{key} = #{value}  {SET_BY_DCS}" for key, value in colors.items()]
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")  # so that a half-written file is never left
+    temporary.write_bytes((newline.join(lines) + newline).encode(bom))
+    os.replace(temporary, path)
 
 
 def entries(value):
