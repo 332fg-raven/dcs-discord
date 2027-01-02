@@ -44,6 +44,7 @@ WizardStyle=modern
 
 [Tasks]
 Name: "startup"; Description: "Start {#AppName} when Windows starts"; Flags: unchecked
+Name: "checkforupdates"; Description: "Check GitHub for a newer version when {#AppName} starts"
 
 [Files]
 Source: "..\.build\dist\{#AppName}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -63,10 +64,15 @@ Root: HKLM; Subkey: "Software\Classes\dcs-discord"; ValueType: string; ValueData
 Root: HKLM; Subkey: "Software\Classes\dcs-discord"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKLM; Subkey: "Software\Classes\dcs-discord\shell\open\command"; ValueType: string; ValueData: """{app}\{#AppExe}"" --autostart ""%1"""
 
+; holds the update check chosen above, which is written in [Code] so that "no" is stored too
+Root: HKLM; Subkey: "Software\DCS-Discord"; Flags: uninsdeletekey
+
 [Run]
 ; redraws cached icons, which belong to the user rather than to the administrator running setup
 Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden runasoriginaluser
 Filename: "{app}\{#AppExe}"; Description: "Start {#AppName}"; Flags: nowait postinstall skipifsilent
+; the app's own update is silent, and starts it again
+Filename: "{app}\{#AppExe}"; Parameters: "--updated"; Flags: nowait runasoriginaluser; Check: IsUpdate
 
 [UninstallDelete]
 Type: files; Name: "{app}\dcs_folders.txt"
@@ -122,6 +128,12 @@ end;
 function CleanInstall: Boolean;
 begin
   Result := (PreviousPage <> nil) and PreviousPage.Values[1];
+end;
+
+// Run by the app to update itself, which passes /UPDATE=yes
+function IsUpdate: Boolean;
+begin
+  Result := CompareText(ExpandConstant('{param:UPDATE|no}'), 'yes') = 0;
 end;
 
 function SavedGames: String;
@@ -193,13 +205,22 @@ begin
   Result := RemoveBackslashUnlessRoot(Trim(RemoveQuotes(Trim(ManualPage.Values[0]))));
 end;
 
-// The folders to install into: the checked ones, or the typed one when none was found
+// The folders to install into: the checked ones, or the typed one when none was found. An update
+// keeps to the folders that have the module, as no one is there to uncheck another.
 function ChosenFolders: TStringList;
 var
+  Known: TArrayOfString;
   I: Integer;
 begin
   Result := TStringList.Create;
-  if DcsFolders.Count = 0 then
+  if IsUpdate then
+  begin
+    if LoadStringsFromFile(ExpandConstant('{app}\dcs_folders.txt'), Known) then
+      for I := 0 to GetArrayLength(Known) - 1 do
+        if DirExists(Known[I]) then
+          Result.Add(Known[I]);
+  end
+  else if DcsFolders.Count = 0 then
   begin
     if ManualFolder <> '' then
       Result.Add(ManualFolder);
@@ -373,6 +394,8 @@ begin
     exit;
   if not WizardIsTaskSelected('startup') then
     RegDeleteValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#AppName}');
+  RegWriteDWordValue(HKLM, 'Software\DCS-Discord', 'CheckForUpdates',
+    Ord(WizardIsTaskSelected('checkforupdates')));
   Targets := '';
   Chosen := ChosenFolders;
   try
@@ -384,11 +407,13 @@ begin
 
   RememberFolders;
 
-  if Targets = '' then
+  if (Targets = '') and not IsUpdate then
     SuppressibleMsgBox('No DCS folder was selected, so the in-game overlay was not installed. ' +
-      'Run setup again to add it.', mbInformation, MB_OK, IDOK)
+      'Run setup again to add it.', mbInformation, MB_OK, IDOK);
+  if Targets = '' then
+    exit;
   // as the normal user, so that the files in Saved Games belong to them
-  else if (not ExecAsOriginalUser(ExpandConstant('{app}\{#AppExe}'), '--install-dcs' + Targets, '', SW_HIDE,
+  if (not ExecAsOriginalUser(ExpandConstant('{app}\{#AppExe}'), '--install-dcs' + Targets, '', SW_HIDE,
       ewWaitUntilTerminated, ResultCode)) or (ResultCode <> 0) then
     SuppressibleMsgBox('The in-game overlay could not be copied into every DCS folder.',
       mbError, MB_OK, IDOK);

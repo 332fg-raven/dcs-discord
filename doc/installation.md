@@ -12,7 +12,7 @@ Windows, DCS World and the Discord desktop app. The browser version of Discord h
    asks for administrator rights. Windows SmartScreen may warn you, always for an unsigned release
    and at first for a [signed](code-signing.md) one: choose **More info > Run anyway**.
 2. Check the DCS folders under Saved Games that should get the overlay. Setup can also start the app
-   with Windows.
+   with Windows, and asks whether it should [check for updates](#updating) when it starts.
    If setup finds no DCS folder, it asks for the path, for example `D:\Saved Games\DCS`.
 3. DCS-Discord starts in the tray (the icons by the clock). The first time, click **Authorize** in the
    Discord window.
@@ -23,7 +23,8 @@ Windows, DCS World and the Discord desktop app. The browser version of Discord h
 The app starts in the tray, without a window, and the icon's tooltip shows the connection state.
 
 - **Left-click** shows or hides the log window. Closing or minimizing the window also hides it.
-- **Right-click** offers **Settings** (opens [`settings.ini`](settings.md)) and **Exit**.
+- **Right-click** offers **Settings** (opens [`settings.ini`](settings.md)), **Check for updates**,
+  **Check for updates at start** and **Exit**.
 
 If login fails, the window opens by itself with a **Retry login** button.
 
@@ -35,7 +36,21 @@ app with DCS** under **Options > Special**.
 
 ## Updating
 
-Run the newer setup and choose one of:
+When it starts, the app asks GitHub whether there is a newer version. If there is, the log window gets
+an **Install version X** button and so does the tray menu; nothing opens by itself. **Check for
+updates** in the tray menu asks at any time.
+
+**Install version X** downloads the setup, checks it and runs it. Windows asks for permission, then
+setup updates the app and the overlay in the folders that have it, and starts the app again. Restart
+DCS if it was running.
+
+To skip the check at start, untick **Check for updates at start** in the tray menu, or the same choice
+in setup. In [`settings.ini`](settings.md#updates) it is `check_for_updates`.
+
+### Running setup yourself
+
+Download it from the [releases page](https://github.com/332fg-raven/dcs-discord/releases), run it and
+choose one of:
 
 - **Update in place:** overwrites the program files.
 - **Clean install:** removes the old program files and DCS module first. For a silent clean install,

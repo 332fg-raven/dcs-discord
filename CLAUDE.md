@@ -48,6 +48,7 @@ Lua 5.1. Lua behavior has no tests, so say when a change has not been tried in D
 | `bridge/discord_rpc.py` | Discord pipe client, overlapped I/O |
 | `bridge/app.py` | Tray app and log window; `--install-dcs` / `--uninstall-dcs` for the installer |
 | `bridge/tray.py` | Notification area icon (raw Win32) |
+| `bridge/update.py` | Finds a newer GitHub release, downloads, checks and runs its setup |
 | `bridge/channel_filter.py` | All of `settings.ini`: filters, colors, program options |
 | `bridge/dcs_module.py` | Finds DCS folders, copies or removes the module |
 | `bridge/log.py`, `bridge/version.py` | Log buffer and file; version string |
@@ -103,6 +104,11 @@ the rows that fit, as LuaSocket reads at most 8192 bytes. The overlay just draws
 one in the current folder, else in the repository root (ignored by git). It is reread when used, so no restart. The shipped default,
 `settings.example.ini`, is entirely commented out, and an existing user file is not overwritten.
 
+**Updates.** The installed app checks at start (setup's task, overridden by `check_for_updates`) and on
+request; nothing installs without a click. It runs the new setup with `/SILENT /UPDATE=yes`, which
+closes the app, keeps to the folders in `dcs_folders.txt` and starts the app with `--updated`. Release
+asset names and `SHA256SUMS.txt` are read by installed apps, so don't rename them.
+
 **Version.** `VERSION` is the only source. Installing writes `version.lua` into the module;
 `build.ps1` writes `version.txt` (number and commit) into the app; the `.iss` script reads `VERSION`.
 `version.lua` and `app_path.lua` are generated, not in the repository.
@@ -123,6 +129,8 @@ setup, then falls back to the path in `app_path.lua`. An install from source has
 | Channel list rows | `MAX_LIST_ROWS` in `dcs_discord.py` and the GameGUI script |
 | Mutex name, AppUserModelID | `MUTEX`, `APP_ID` in `app.py`; `installer/DCS-Discord.iss` |
 | Files bundled into the app | `--add-data` in `build.ps1`, and the code reading them from `sys._MEIPASS` |
+| Update check choice | `HKLM\Software\DCS-Discord` in `update.py` and the `.iss` script |
+| Release file names | `update.py`, the `.iss` script's `OutputBaseFilename`, `release.yml` |
 | DCS folder detection | `find_profiles` in `dcs_module.py`, `FindDcsFolders` in the `.iss` script |
 
 ## Conventions

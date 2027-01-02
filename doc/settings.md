@@ -24,6 +24,16 @@ settings_editor = "C:\Program Files\Notepad++\notepad++.exe" %f
 Put quotes around a program path that has spaces. Do not indent the line. If the command cannot be
 started, Notepad is used and the log window says why.
 
+## Updates
+
+Whether the app [asks GitHub for a newer version](installation.md#updating) when it starts: `1` or
+`0`. Without the line, the choice made in setup applies. **Check for updates at start** in the tray
+menu changes it. Do not indent the line.
+
+```ini
+check_for_updates = 0
+```
+
 ## Colors
 
 As `#RRGGBB`. These are the defaults:

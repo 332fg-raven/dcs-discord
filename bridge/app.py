@@ -19,6 +19,7 @@ import dcs_discord
 import dcs_module
 import log
 import tray
+import update
 from version import version
 
 # SHA-256 of default settings.ini files shipped earlier with settings switched on
@@ -112,8 +113,22 @@ def open_settings():
         run_editor(channel_filter.DEFAULT_EDITOR)
 
 
+def toggle_check_at_start():
+    on = not update.check_at_start()
+    try:
+        ensure_settings()
+        update.set_check_at_start(on)
+    except (OSError, UnicodeError, channel_filter.FilterError) as error:
+        log.show(f"Could not change settings.ini: {error}. Correct it and try again.")
+        return
+    log.show(f"DCS-Discord will {'check' if on else 'not check'} for updates when it starts.")
+
+
 class App:
-    def __init__(self, show_window):
+    def __init__(self, show_window, updated=False):
+        self.updated = updated  # started by setup after an update
+        self.release = None  # a newer version, once one is found
+        self.updating = threading.Lock()  # one check or download at a time
         self.status = "Starting"
         self.requests = queue.Queue()  # from the tray thread to the window's thread
         self.retry = threading.Event()
@@ -128,6 +143,7 @@ class App:
         self.text = ScrolledText(self.root, state="disabled", wrap="word", font=("Consolas", 10))
         self.text.pack(fill="both", expand=True)
         self.retry_button = tk.Button(self.root, text="Retry login", command=self.retry_login)
+        self.update_button = tk.Button(self.root, command=self.install_update)
         # closing or minimizing only hides the window; Exit in the tray menu quits
         self.root.protocol("WM_DELETE_WINDOW", self.root.withdraw)
         self.root.bind("<Unmap>", self.on_unmap)
@@ -138,7 +154,54 @@ class App:
                                   on_show=lambda: self.requests.put("show"))
 
     def menu(self):
-        return [("Settings", open_settings), ("Exit", lambda: self.requests.put("exit"))]
+        if self.release:
+            updates = (f"Install version {self.release.version}", self.install_update)
+        else:
+            updates = ("Check for updates", lambda: self.in_background(self.check_for_updates, True))
+        items = [("Settings", open_settings), updates]
+        if getattr(sys, "frozen", False):  # from source there is no check at start
+            items.append(("Check for updates at start", toggle_check_at_start, update.check_at_start()))
+        return items + [("Exit", lambda: self.requests.put("exit"))]
+
+    def in_background(self, task, *args):
+        """Run an update task on its own thread, unless one is running."""
+        def run():
+            if not self.updating.acquire(blocking=False):
+                return
+            try:
+                task(*args)
+            except update.UpdateError as error:
+                log.show(f"{error} The releases are at {update.RELEASES}")
+            except Exception as error:  # there is no console for the traceback to go to
+                log.show(f"The update failed: {error!r}. The releases are at {update.RELEASES}")
+            finally:
+                self.updating.release()
+        threading.Thread(target=run, daemon=True).start()
+
+    def check_for_updates(self, asked):
+        """A check the user asked for shows the window; the one at start never does."""
+        if asked:
+            self.requests.put("show")
+        release = update.find(version())
+        if release:
+            self.release = release
+            log.show(f"Version {release.version} is available.")
+            self.requests.put("update found")
+        elif asked:
+            log.show("You have the latest version.")
+
+    def install_update(self):
+        if not getattr(sys, "frozen", False):  # setup would not update what runs from source
+            os.startfile(update.RELEASES)
+            return
+        self.in_background(self.download_and_run, self.release)
+
+    def download_and_run(self, release):
+        self.requests.put("show")
+        log.show(f"Downloading version {release.version}...")
+        setup = update.download(release)
+        log.show("Starting setup. It asks for permission, then restarts DCS-Discord.")
+        update.run_setup(setup)
 
     def retry_login(self):
         self.retry_button.pack_forget()
@@ -155,6 +218,8 @@ class App:
     def bridge(self):
         try:
             log.show(f"DCS-Discord {version()}")
+            if self.updated:
+                log.show("DCS-Discord was updated. If DCS is running, restart it to update the overlay.")
             link = dcs_discord.DcsLink()
             while True:
                 dcs_discord.run_bridge(link, self.set_status)  # returns only if the login failed
@@ -172,7 +237,10 @@ class App:
             if request == "exit":
                 self.root.quit()
                 return
-            if request == "toggle" and self.root.state() == "normal":
+            if request == "update found":  # without opening the window, which could be over the game
+                self.update_button.configure(text=f"Install version {self.release.version}")
+                self.update_button.pack(before=self.text, anchor="w", padx=4, pady=4)
+            elif request == "toggle" and self.root.state() == "normal":
                 self.root.withdraw()
             else:
                 if request == "login failed":
@@ -198,6 +266,8 @@ class App:
         if not self.tray.added:
             self.root.deiconify()  # never run invisibly
         threading.Thread(target=self.bridge, daemon=True).start()
+        if getattr(sys, "frozen", False) and update.check_at_start():
+            self.in_background(self.check_for_updates, False)
         self.poll()
         self.root.mainloop()
         self.tray.stop()
@@ -208,6 +278,7 @@ def main():
     parser.add_argument("link", nargs="?", help=argparse.SUPPRESS)  # the dcs-discord: link, unused
     parser.add_argument("--autostart", action="store_true", help="started by DCS: stay in the tray")
     parser.add_argument("--show", action="store_true", help="open the window at start")
+    parser.add_argument("--updated", action="store_true", help=argparse.SUPPRESS)  # set by setup
     parser.add_argument("--install-dcs", nargs="+", metavar="FOLDER", help="install the DCS module and exit")
     parser.add_argument("--uninstall-dcs", nargs="*", metavar="FOLDER", help="remove the DCS module and exit")
     args = parser.parse_args()
@@ -229,7 +300,7 @@ def main():
     log.log_file.unlink(missing_ok=True)
     if getattr(sys, "frozen", False):
         ensure_settings()
-    App(args.show).run()  # in the tray unless --show; Discord asks for approval by itself
+    App(args.show, args.updated).run()  # in the tray unless --show; Discord asks for approval by itself
     return 0
 
 

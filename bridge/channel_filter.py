@@ -29,7 +29,7 @@ COLOR = re.compile(r"#?([0-9a-fA-F]{6})(\s+[#;].*)?")  # RRGGBB, optional commen
 COMMENT = re.compile(r"(^|\s+)[#;].*")  # "# ..." or "; ..." after an entry
 # Options for the whole program. They may stand anywhere in the file, but not indented, and are
 # taken out before the rest is read, so they need no [section].
-OPTIONS = re.compile(r"^(debug_discord_events|settings_editor|brightness_step|text_shadow)[ \t]*=(.*)$", re.MULTILINE | re.IGNORECASE)
+OPTIONS = re.compile(r"^(debug_discord_events|settings_editor|brightness_step|text_shadow|check_for_updates)[ \t]*=(.*)$", re.MULTILINE | re.IGNORECASE)
 DEFAULT_EDITOR = "notepad.exe %f"
 DEFAULT_BRIGHTNESS_STEP = 5  # percent; as in the GameGUI script
 SECTION = re.compile(r"[ \t]*\[(.+)\]")
@@ -173,21 +173,26 @@ def save_colors(which, colors, path=None):
 
 
 def save_text_shadow(on, path=None):
-    """Write the shadow setting picked in DCS into settings.ini, leaving the rest as it is."""
+    """Write the shadow setting picked in DCS into settings.ini."""
     path = path or CONFIG
     read(path)  # raises for a broken file, which must not be rewritten
-    if text_shadow(path) == on:
-        return
+    if text_shadow(path) != on:
+        save_option("text_shadow", on, SET_BY_DCS, path)
 
+
+def save_option(name, on, comment, path=None):
+    """Set a program-wide option to 1 or 0 in settings.ini, leaving the rest as it is."""
+    path = path or CONFIG
+    read(path)  # raises for a broken file, which must not be rewritten
     text, encoding = read_text(path)
     lines, start = [], None
     for line in text.splitlines():
         found = OPTIONS.match(line)
-        if found and found.group(1).lower() == "text_shadow":
+        if found and found.group(1).lower() == name:
             start = len(lines) if start is None else start
         else:
             lines.append(line)
-    lines.insert(start or 0, f"text_shadow = {int(on)}  {SET_BY_DCS}")
+    lines.insert(start or 0, f"{name} = {int(on)}  {comment}")
     write_lines(path, lines, text, encoding)
     global _options
     _options = (None, {})  # read again, even if the file's time looks the same

@@ -23,6 +23,12 @@ the login over, delete `%APPDATA%\DCS-Discord\token.json`.
 The log window says why. Common reasons are that you are not in a server voice channel, or that
 `settings.ini` has a mistake or filters out every other channel. See [voice channels](channels.md).
 
+## An update fails
+
+The log window says why, and the [releases page](https://github.com/332fg-raven/dcs-discord/releases)
+always has the setup to run yourself. If you refused the permission Windows asked for, choose
+**Install version X** again.
+
 ## More detail
 
 Set [`debug_discord_events = 1`](settings.md#debug-log) to see the messages exchanged with Discord.

@@ -37,5 +37,11 @@ In detail:
   desktop app on your computer, and asks it to switch channels when you press a key. What Discord
   does with that is covered by [Discord's privacy policy](https://discord.com/privacy).
 - **DCS:** the app and the overlay talk only over your computer's loopback address (`127.0.0.1`).
-- **No telemetry:** there are no usage statistics, crash reports or update checks.
+- **Updates:** if you leave **Check GitHub for a newer version** ticked in setup, the app asks
+  `api.github.com` for the latest release when it starts. It also does when you choose **Check for
+  updates**, and it downloads from GitHub when you choose **Install version X**. GitHub receives your
+  IP address and the program's name, nothing else, as covered by
+  [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
+  To stop the check at start, untick **Check for updates at start** in the tray menu.
+- **No telemetry:** there are no usage statistics or crash reports.
 - **Logs:** they stay on your computer. Who speaks, joins or leaves is never written to them.

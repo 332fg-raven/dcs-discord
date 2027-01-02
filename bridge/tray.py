@@ -17,7 +17,7 @@ WM_TRAY = WM_APP + 1  # mouse events on the icon
 WM_SHOW = WM_APP + 2  # sent by a second copy of the app
 NIM_ADD, NIM_MODIFY, NIM_DELETE = 0, 1, 2
 NIF_MESSAGE, NIF_ICON, NIF_TIP = 1, 2, 4
-MF_STRING = 0x0
+MF_STRING, MF_CHECKED = 0x0, 0x8
 TPM_RIGHTBUTTON, TPM_NONOTIFY, TPM_RETURNCMD = 0x2, 0x80, 0x100
 IMAGE_ICON, LR_LOADFROMFILE = 1, 0x10
 SM_CXSMICON, SM_CYSMICON = 49, 50
@@ -80,7 +80,7 @@ def show_running_copy():
 class TrayIcon:
     """Runs on its own thread.
 
-    menu() returns [(label, callback)]. on_click is a left click on the icon; on_show is a second
+    menu() returns [(label, callback)], with True as a third part for a ticked item. on_click is a left click on the icon; on_show is a second
     copy of the app asking for the window.
     """
 
@@ -117,8 +117,8 @@ class TrayIcon:
     def _open_menu(self):
         menu = user32.CreatePopupMenu()
         callbacks = {}
-        for number, (label, callback) in enumerate(self.menu(), start=1):
-            user32.AppendMenuW(menu, MF_STRING, number, label)
+        for number, (label, callback, *ticked) in enumerate(self.menu(), start=1):
+            user32.AppendMenuW(menu, MF_CHECKED if any(ticked) else MF_STRING, number, label)
             callbacks[number] = callback
         point = w.POINT()
         user32.GetCursorPos(ctypes.byref(point))
