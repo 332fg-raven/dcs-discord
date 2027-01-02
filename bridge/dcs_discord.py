@@ -38,6 +38,8 @@ LIST_REFRESH = 1.0  # seconds between reading the people counts, while the list 
 CLIENT_ID = "207646673902501888"
 TOKEN_URL = "https://streamkit.discord.com/overlay/token"
 TOKEN_FILE = Path(os.environ.get("APPDATA", Path.home())) / "DCS-Discord" / "token.json"
+# whose channels are listed while you are not in voice
+LAST_SERVER_FILE = TOKEN_FILE.with_name("last_server.txt")
 
 CHANNEL_EVENTS = (
     "VOICE_STATE_CREATE",
@@ -89,6 +91,22 @@ def authenticate(ipc):
     TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
     TOKEN_FILE.write_text(json.dumps({"access_token": token}), encoding="utf-8")
     return reply
+
+
+def load_last_server():
+    """The id of the server you were last in voice on, or None."""
+    try:
+        return LAST_SERVER_FILE.read_text(encoding="utf-8").strip() or None
+    except (OSError, UnicodeError):
+        return None
+
+
+def save_last_server(guild_id):
+    try:
+        LAST_SERVER_FILE.parent.mkdir(parents=True, exist_ok=True)
+        LAST_SERVER_FILE.write_text(guild_id, encoding="utf-8")
+    except OSError as error:
+        show(f"Could not remember the server for the channel list: {error}")
 
 
 class ChannelPicker:
@@ -146,8 +164,9 @@ class ChannelPicker:
 class VoiceChannel:
     """Member names of the current voice channel, and who among them is speaking."""
 
-    def __init__(self, self_id=None):
+    def __init__(self, self_id=None, last_guild_id=None):
         self.self_id = self_id
+        self.last_guild_id = last_guild_id  # the server you were last in voice on
         self.positions = {}  # channel id -> place in Discord's channel list
         self.locked = set()  # channel ids that have refused us
         self.servers = {}  # server id -> name
@@ -163,6 +182,11 @@ class VoiceChannel:
         self.names = {}
         self.speaking = []  # user ids, in the order they started
         self.recent = {}  # user id -> (expiry time, "name joined" or "name left")
+
+    @property
+    def list_guild_id(self):
+        """The server whose channels are listed: yours, or the last one while you are not in voice."""
+        return self.guild_id if self.channel_id else self.last_guild_id
 
     def upsert(self, entry):
         user = entry.get("user") or {}
@@ -345,6 +369,9 @@ def follow(ipc, channel):
 
     subscribe = selected_id and selected_id != channel.channel_id
     channel.join(selected_id, (selected or {}).get("name"), (selected or {}).get("guild_id"))
+    if channel.guild_id and channel.guild_id != channel.last_guild_id:
+        channel.last_guild_id = channel.guild_id
+        save_last_server(channel.guild_id)
     if subscribe:
         for event in CHANNEL_EVENTS:
             ipc.request("SUBSCRIBE", {"channel_id": selected_id}, evt=event)
@@ -352,11 +379,11 @@ def follow(ipc, channel):
         channel.upsert(entry)
 
 
-def list_channels(ipc, channel):
-    """(id, name) of this server's voice channels, in Discord's order."""
+def list_channels(ipc, channel, guild_id):
+    """(id, name) of a server's voice channels, in Discord's order."""
     from discord_rpc import DiscordError
 
-    listed = ipc.request("GET_CHANNELS", {"guild_id": channel.guild_id})["channels"]
+    listed = ipc.request("GET_CHANNELS", {"guild_id": guild_id})["channels"]
     voice = {item["id"]: item.get("name") or "" for item in listed if item.get("type") == VOICE_CHANNEL}
     # The list comes unordered and without positions, so ask for each once and remember it.
     for channel_id in voice:
@@ -370,18 +397,18 @@ def list_channels(ipc, channel):
     return [(channel_id, voice[channel_id]) for channel_id in order]
 
 
-def server_name(ipc, channel):
+def server_name(ipc, channel, guild_id):
     from discord_rpc import DiscordError
 
-    if channel.guild_id not in channel.servers:
+    if guild_id not in channel.servers:
         try:
-            name = ipc.request("GET_GUILD", {"guild_id": channel.guild_id}).get("name")
+            name = ipc.request("GET_GUILD", {"guild_id": guild_id}).get("name")
         except DiscordError:
             name = None
         if not name:
             return ""  # not remembered, so it is asked again
-        channel.servers[channel.guild_id] = name
-    return channel.servers[channel.guild_id]
+        channel.servers[guild_id] = name
+    return channel.servers[guild_id]
 
 
 def destinations(channel, listed, filters, server, step):
@@ -411,10 +438,14 @@ def picker_entries(channel, listed, filters, server):
 def load_server(ipc, channel):
     """Read the channel list ahead of time, and say what next/previous will visit."""
     picker, channel.picker = channel.picker, None  # closed unless it can be brought up to date
+    if not channel.channel_id:
+        if picker and picker.guild_id == channel.last_guild_id:
+            channel.picker = picker  # stays open after leaving; the next refresh brings it up to date
+        return
     if not channel.guild_id:
         return
-    listed = list_channels(ipc, channel)
-    server = server_name(ipc, channel)
+    listed = list_channels(ipc, channel, channel.guild_id)
+    server = server_name(ipc, channel, channel.guild_id)
     first_visit = channel.guild_id != channel.announced
     channel.announced = channel.guild_id
     try:
@@ -456,13 +487,21 @@ def try_join(ipc, channel_id):
     return False
 
 
-def server_channels(ipc, channel, refusal):
-    """(channels, filters, server name) to choose from, or None after saying why there are none."""
-    if not channel.channel_id:
+def server_channels(ipc, channel, refusal, listing=False):
+    """(channels, filters, server name) to choose from, or None after saying why there are none.
+
+    With "listing" you need not be in voice: the server you were last on will do."""
+    from discord_rpc import DiscordError
+
+    if not channel.channel_id and not listing:
         show(f"{refusal}: you are not in a voice channel.")
         return None
-    if not channel.guild_id:
-        show(f"{refusal}: this is a direct call, not a server channel.")
+    guild_id = channel.list_guild_id
+    if not guild_id:
+        if channel.channel_id:
+            show(f"{refusal}: this is a direct call, not a server channel.")
+        else:
+            show(f"{refusal}: join a voice channel in Discord once, so that the server to list is known.")
         return None
 
     try:
@@ -472,16 +511,31 @@ def server_channels(ipc, channel, refusal):
         show(f"{refusal}: {error}")
         return None
 
-    listed = list_channels(ipc, channel)
-    if channel.channel_id not in [channel_id for channel_id, _ in listed]:
+    try:
+        listed = list_channels(ipc, channel, guild_id)
+    except DiscordError as error:  # such as a server you have since left
+        show(f"{refusal}: could not read the server's channels ({error}). Join a voice channel in Discord.")
+        return None
+    if channel.channel_id and channel.channel_id not in [channel_id for channel_id, _ in listed]:
         show(f"{refusal}: your channel is not in the server's voice channel list.")
         return None
 
-    server = server_name(ipc, channel)
+    server = server_name(ipc, channel, guild_id)
     if filters and not server:
         show(f"{refusal}: could not get the server's name to apply settings.ini.")
         return None
     return listed, filters, server
+
+
+def list_entries(ipc, channel, refusal):
+    """The rows for the channel list, or None after saying why there are none."""
+    found = server_channels(ipc, channel, refusal, listing=True)
+    if not found:
+        return None
+    entries = picker_entries(channel, *found)
+    if not entries:
+        show(f"{refusal}: settings.ini leaves no channel to list.")
+    return entries or None
 
 
 def switch_channel(ipc, channel, step, link):
@@ -532,9 +586,9 @@ def refresh_list(ipc, channel):
     """Bring the open channel list and its counts up to date, if it is time. True if it was."""
     if not channel.picker or channel.picker.until_refresh():
         return False
-    found = server_channels(ipc, channel, "Channel list closed")
-    if found:
-        channel.picker.update(picker_entries(channel, *found))
+    entries = list_entries(ipc, channel, "Channel list closed")
+    if entries:
+        channel.picker.update(entries)
         count_shown(ipc, channel)
         channel.picker.refreshed = time.monotonic()
     else:
@@ -548,10 +602,10 @@ def list_command(ipc, channel, command):
         if channel.picker:
             channel.picker = None
             return
-        found = server_channels(ipc, channel, "No channel list")
-        if found:
-            entries = picker_entries(channel, *found)
-            channel.picker = ChannelPicker(channel.guild_id, entries, channel.channel_id, channel.locked)
+        entries = list_entries(ipc, channel, "No channel list")
+        if entries:
+            selected = channel.channel_id or entries[0][0]
+            channel.picker = ChannelPicker(channel.list_guild_id, entries, selected, channel.locked)
             count_shown(ipc, channel)
     elif not channel.picker:
         return  # these keys do nothing while the list is hidden
@@ -565,11 +619,10 @@ def list_command(ipc, channel, command):
 def join_selected(ipc, channel):
     target = channel.picker.selected
     # read again, so that a changed settings.ini or a deleted channel is noticed
-    found = server_channels(ipc, channel, "Not switching")
-    if not found:
+    entries = list_entries(ipc, channel, "Not switching")
+    if not entries:
         channel.picker = None
         return
-    entries = picker_entries(channel, *found)
     if target not in [channel_id for channel_id, _ in entries]:
         channel.picker.update(entries)
         show("Not switching: that channel is no longer in the list.")
@@ -594,7 +647,7 @@ def run_session(ipc, link, on_status=lambda text: None):
     show(f"Connected to Discord as {user.get('username', '?')}")
     on_status(f"Connected as {user.get('username', '?')}")
 
-    channel = VoiceChannel(user.get("id"))
+    channel = VoiceChannel(user.get("id"), load_last_server())
     ipc.request("SUBSCRIBE", evt="VOICE_CHANNEL_SELECT")
     follow(ipc, channel)
     load_server(ipc, channel)

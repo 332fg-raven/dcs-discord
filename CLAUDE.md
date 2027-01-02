@@ -98,7 +98,8 @@ confirmed by asking where we are, as a refusal may not be an error. If `settings
 not switch at all.
 
 **Channel list.** The bridge owns it (`ChannelPicker`: entries, selection, open or closed) and sends only
-the rows that fit, as LuaSocket reads at most 8192 bytes. The overlay just draws them.
+the rows that fit, as LuaSocket reads at most 8192 bytes. The overlay just draws them. Outside voice it
+lists the last server you were in (`last_server.txt` beside the login token).
 
 **Settings.** `settings.ini` is in `%APPDATA%\DCS-Discord` for the installed app. From source it is the
 one in the current folder, else in the repository root (ignored by git). It is reread when used, so no restart. The shipped default,

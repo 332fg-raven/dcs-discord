@@ -112,9 +112,9 @@ class FakeDiscord:
             return {"name": "Server"}
         if command == "SELECT_VOICE_CHANNEL" and args["channel_id"] not in self.refused:
             self.current = args["channel_id"]
-        if command == "GET_SELECTED_VOICE_CHANNEL":
+        if command == "GET_SELECTED_VOICE_CHANNEL" and self.current:
             return {"id": self.current, "guild_id": "900", "name": self.CHANNELS[int(self.current) - 1]}
-        return {}
+        return None if command == "GET_SELECTED_VOICE_CHANNEL" else {}
 
 
 class ChannelListTest(TempDirTest):
@@ -200,11 +200,37 @@ class ChannelListTest(TempDirTest):
         self.config.write_text("not a settings file", encoding="utf-8")
         self.assertIsNone(self.refresh())
 
-    def test_leaving_voice_closes_the_list(self):
-        self.press("list")
-        self.channel.join(None)
+    def leave_voice(self):
+        self.discord.current = None
+        dcs_discord.follow(self.discord, self.channel)
         dcs_discord.load_server(self.discord, self.channel)
-        self.assertIsNone(self.channel.status()[-1])
+
+    def test_the_list_stays_open_after_leaving_voice(self):
+        self.press("list")
+        self.leave_voice()
+        self.assertIsNone(self.refresh()["current"])
+
+    def test_the_last_server_is_listed_and_joined_from_outside_voice(self):
+        # a new session that starts outside voice, as after a restart of the app
+        self.discord.current = None
+        self.channel = VoiceChannel(last_guild_id=dcs_discord.load_last_server())
+        dcs_discord.follow(self.discord, self.channel)
+        dcs_discord.load_server(self.discord, self.channel)
+        view = self.press("list")
+        self.assertEqual((len(view["rows"]), view["selected"], view["current"]), (4, 1, None))
+        self.assertIsNone(self.press("listNext", "listJoin"))
+        self.assertEqual((self.discord.current, self.channel.title), ("2", "Flight"))
+
+    def test_no_list_outside_voice_before_any_server_is_known(self):
+        self.discord.current = None
+        self.channel = VoiceChannel()
+        dcs_discord.follow(self.discord, self.channel)
+        self.assertIsNone(self.press("list"))
+
+    def test_no_list_when_settings_leave_no_channel(self):
+        self.leave_voice()
+        self.config.write_text("[Server]\nskip_channels =\n    .*\n", encoding="utf-8")
+        self.assertIsNone(self.press("list"))
 
 
 class DcsLinkTest(TempDirTest):

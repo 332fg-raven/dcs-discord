@@ -20,8 +20,9 @@ the login over, delete `%APPDATA%\DCS-Discord\token.json`.
 
 ## Channel keys don't switch
 
-The log window says why. Common reasons are that you are not in a server voice channel, or that
-`settings.ini` has a mistake or filters out every other channel. See [voice channels](channels.md).
+The log window says why. Common reasons are that you are not in a server voice channel (the next and
+previous keys need one), that the app has not yet seen you in one (the channel list needs that once), or
+that `settings.ini` has a mistake or filters out every other channel. See [voice channels](channels.md).
 
 ## An update fails
 

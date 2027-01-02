@@ -37,8 +37,13 @@ The number after a name is how many people are in that channel. It is read again
 while the list is open, as Discord sends no events for channels you are not in. A channel whose count
 Discord won't give has no number.
 
-You need to be in a server's voice channel already. If the list does not open, the log window says
-why. It is not shown while **Show who is speaking** is off.
+The list also works while you are not in a voice channel. It then shows the channels of the server you
+were last in voice on, also after a restart, with the first one selected. Before the app has seen you in
+a server's voice channel, join one in Discord once. The next and previous keys only work from a voice
+channel.
+
+If the list does not open, the log window says why. It is not shown while **Show who is speaking** is
+off.
 
 ## Choosing which channels are visited
 

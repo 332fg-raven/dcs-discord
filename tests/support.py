@@ -13,6 +13,7 @@ class TempDirTest(unittest.TestCase):
         self.folder = Path(folder.name)
         self.config = self.folder / "settings.ini"
         self.patch("channel_filter.CONFIG", self.config)
+        self.patch("dcs_discord.LAST_SERVER_FILE", self.folder / "last_server.txt")
 
     def patch(self, target, value):
         patcher = mock.patch(target, value)
