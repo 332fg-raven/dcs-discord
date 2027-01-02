@@ -42,15 +42,14 @@ As `#RRGGBB`. These are the defaults:
 [colors]
 current_channel_color   = #ffff80    # your voice channel and the selected one in the list
 speaker_color           = #ffff00    # who is speaking
-prev_next_channel_color = #bfbf00    # < previous | next >
 channel_list_color      = #bfbf00    # other channels in the channel list
 ```
 
-There are two sets: `[colors]` is the primary one, and `[colors_secondary]`, with the same four lines,
-the secondary one. Its defaults are greens: `#80e080`, `#00c000`, `#009000` and `#009000`.
+There are two sets: `[colors]` is the primary one, and `[colors_secondary]`, with the same three lines,
+the secondary one. Its defaults are greens: `#80e080`, `#00c000` and `#009000`.
 [In DCS](overlay.md#day-and-night) a key switches between the two, and you can pick each one's color.
 
-A color picked in DCS replaces the four lines of its section. Lines you had typed in yourself are kept
+A color picked in DCS replaces the three lines of its section. Lines you had typed in yourself are kept
 there as comments.
 
 ## Text shadow
@@ -73,8 +72,13 @@ brightness_step = 5
 
 ## Channel filters
 
-A block per server chooses what the next and previous keys visit, and what the channel list shows. See
+A block per server chooses which channels the channel list shows. See
 [voice channels](channels.md#choosing-which-channels-are-visited).
+
+## Server list
+
+A `[server_list]` block chooses which servers the channel list offers. See
+[voice channels](channels.md#choosing-which-servers-are-listed).
 
 ## Debug log
 

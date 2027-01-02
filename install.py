@@ -33,6 +33,10 @@ def main():
         return 0
 
     dcs_module.install(target)
+    backup = dcs_module.reset_bindings(target)
+    if backup:
+        print(f"The DCS-Discord keys have changed. Your saved bindings were moved to {backup}.\n"
+              "Bind your keys again under Options > Controls > DCS-Discord.")
     print(f"Installed into {target}\nRestart DCS to load it.")
     return 0
 

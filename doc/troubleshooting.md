@@ -18,11 +18,10 @@ To test the overlay without Discord, run `dev-tools\start-bridge.bat --demo`
 Check that the Discord desktop app is running, then press **Retry login** in the log window. To start
 the login over, delete `%APPDATA%\DCS-Discord\token.json`.
 
-## Channel keys don't switch
+## Channel list doesn't open or switch
 
-The log window says why. Common reasons are that you are not in a server voice channel (the next and
-previous keys need one), that the app has not yet seen you in one (the channel list needs that once), or
-that `settings.ini` has a mistake or filters out every other channel. See [voice channels](channels.md).
+The log window says why. Common reasons are that `settings.ini` has a mistake, or that it filters out every
+channel or server. See [voice channels](channels.md).
 
 ## An update fails
 

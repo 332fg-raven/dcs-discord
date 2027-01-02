@@ -38,28 +38,6 @@ class VoiceChannelTest(TempDirTest):
         self.assertEqual(len(self.channel.names["4"]), dcs_discord.MAX_NAME_LENGTH)
 
 
-class DestinationsTest(TempDirTest):
-    LISTED = [("1", "Lobby"), ("2", "Flight"), ("3", "Tanker"), ("4", "AFK")]
-
-    def names(self, step, filters=None, locked=()):
-        channel = VoiceChannel()
-        channel.join("2", "Flight", "900")
-        channel.locked.update(locked)
-        found = dcs_discord.destinations(channel, self.LISTED, filters or {}, "server", step)
-        return [name for _, name in found]
-
-    def test_next_and_previous_wrap_around(self):
-        self.assertEqual(self.names(1), ["Tanker", "AFK", "Lobby"])
-        self.assertEqual(self.names(-1), ["Lobby", "AFK", "Tanker"])
-
-    def test_skipped_channels_are_left_out(self):
-        filters = {"server": {"allow_channels": [], "skip_channels": ["AFK"]}}
-        self.assertEqual(self.names(1, filters), ["Tanker", "Lobby"])
-
-    def test_refused_channels_come_last(self):
-        self.assertEqual(self.names(1, locked={"3"}), ["AFK", "Lobby", "Tanker"])
-
-
 class ChannelPickerTest(TempDirTest):
     def picker(self, count, selected):
         entries = [(str(i), f"Channel {i}") for i in range(count)]
@@ -87,21 +65,34 @@ class ChannelPickerTest(TempDirTest):
         self.assertEqual(picker.selected, "3")
 
 
+BACK = "< Servers (Server)"
+SERVERS = ["Server", "Wing", "Chat only"]
+
+
 class FakeDiscord:
     """Answers the requests made when listing and joining channels."""
 
-    CHANNELS = ["Lobby", "Flight", "Tanker", "AFK"]  # ids "1" to "4"
+    CHANNELS = ["Lobby", "Flight", "Tanker", "AFK"]  # ids "1" to "4", on "Server"
+    OTHER = ["Ramp", "Range"]  # ids "11" and "12", on "Wing"
+    GUILDS = {"900": "Server", "901": "Wing", "902": "Chat only"}
 
     def __init__(self, refused=()):
         self.current, self.refused = "2", refused
+        self.names = {str(i): name for i, name in enumerate(self.CHANNELS, 1)}
+        self.names.update({str(i): name for i, name in enumerate(self.OTHER, 11)})
+        self.guilds = {channel_id: "900" if int(channel_id) < 10 else "901" for channel_id in self.names}
         self.people = {}  # channel id -> number of people
         self.unreadable = set()
         self.asked = []  # channel ids GET_CHANNEL was called for
 
     def request(self, command, args=None, evt=None, timeout=None):
         if command == "GET_CHANNELS":
-            return {"channels": [{"id": str(i), "name": name, "type": dcs_discord.VOICE_CHANNEL}
-                                 for i, name in enumerate(self.CHANNELS, 1)]}
+            return {"channels": [{"id": channel_id, "name": name, "type": dcs_discord.VOICE_CHANNEL}
+                                 for channel_id, name in self.names.items()
+                                 if self.guilds[channel_id] == args["guild_id"]]}
+        if command == "GET_GUILDS":
+            self.asked.append("guilds")
+            return {"guilds": [{"id": guild_id, "name": name} for guild_id, name in self.GUILDS.items()]}
         if command == "GET_CHANNEL":
             channel_id = args["channel_id"]
             self.asked.append(channel_id)
@@ -109,11 +100,11 @@ class FakeDiscord:
                 raise DiscordError(4005, "no")
             return {"position": int(channel_id), "voice_states": [{}] * self.people.get(channel_id, 0)}
         if command == "GET_GUILD":
-            return {"name": "Server"}
+            return {"name": self.GUILDS[args["guild_id"]]}
         if command == "SELECT_VOICE_CHANNEL" and args["channel_id"] not in self.refused:
             self.current = args["channel_id"]
         if command == "GET_SELECTED_VOICE_CHANNEL" and self.current:
-            return {"id": self.current, "guild_id": "900", "name": self.CHANNELS[int(self.current) - 1]}
+            return {"id": self.current, "guild_id": self.guilds[self.current], "name": self.names[self.current]}
         return None if command == "GET_SELECTED_VOICE_CHANNEL" else {}
 
 
@@ -136,22 +127,61 @@ class ChannelListTest(TempDirTest):
 
     def test_list_is_filtered_but_keeps_your_channel(self):
         self.config.write_text("[Server]\nskip_channels =\n    Flight\n    AFK\n", encoding="utf-8")
-        self.assertEqual(self.press("list"), {"rows": ["Lobby (0)", "Flight (0)", "Tanker (0)"], "selected": 2,
-                                              "current": 2})
+        self.assertEqual(self.press("list"), {"rows": [BACK, "Lobby (0)", "Flight (0)", "Tanker (0)"],
+                                              "selected": 3, "current": 3})
         self.assertIsNone(self.press("list"))
 
     def test_keys_do_nothing_while_the_list_is_hidden(self):
-        self.assertIsNone(self.press("listNext", "listJoin"))
+        self.assertIsNone(self.press("listPrev", "listNext"))
         self.assertEqual(self.discord.current, "2")
+
+    def test_select_opens_the_list_and_closes_it_on_your_own_channel(self):
+        self.assertEqual(self.press("listJoin")["selected"], 3)
+        self.assertIsNone(self.press("listJoin"))
+        self.assertEqual(self.discord.current, "2")
+
+    def test_the_list_is_hidden_before_discord_is_asked_to_join(self):
+        self.press("listJoin", "listNext")
+        seen = []
+        dcs_discord.list_command(self.discord, self.channel, "listJoin",
+                                 lambda: seen.append((self.channel.picker, self.discord.current)))
+        self.assertEqual(seen, [(None, "2")])
+        self.assertEqual(self.discord.current, "3")
+
+    def test_disconnect_leaves_voice_and_closes_the_list(self):
+        for commands in (["list"], ["list", "listBack"]):
+            self.start()
+            self.assertIsNone(self.press(*commands, "listLeave"))
+            self.assertEqual((self.discord.current, self.channel.channel_id), (None, None))
+
+    def test_disconnect_does_nothing_while_the_list_is_hidden(self):
+        self.press("listLeave")
+        self.assertEqual(self.discord.current, "2")
+
+    def test_disconnect_outside_voice_leaves_the_list_open(self):
+        self.leave_voice()
+        self.assertIsNotNone(self.press("list", "listLeave"))
+
+    def test_a_list_left_alone_closes(self):
+        for commands in (["list"], ["list", "listBack"]):
+            self.press(*commands)
+            self.channel.picker.used -= dcs_discord.LIST_IDLE - 1
+            dcs_discord.refresh_list(self.discord, self.channel)
+            self.assertIsNotNone(self.channel.picker)
+            self.press("listNext")  # a key press starts the time again
+            self.channel.picker.used -= dcs_discord.LIST_IDLE
+            self.assertTrue(dcs_discord.refresh_list(self.discord, self.channel))
+            self.assertIsNone(self.channel.picker)
 
     def test_joining_closes_the_list(self):
         self.assertIsNone(self.press("list", "listNext", "listJoin"))
         self.assertEqual((self.discord.current, self.channel.title), ("3", "Tanker"))
 
-    def test_a_refused_channel_is_marked_and_the_list_stays(self):
+    def test_a_refused_channel_closes_the_list_and_is_marked(self):
         self.start(refused={"3"})
-        view = self.press("list", "listNext", "listJoin")
-        self.assertEqual((view["rows"][2], view["selected"]), ("Tanker (0) (locked)", 3))
+        self.assertIsNone(self.press("list", "listNext", "listJoin"))
+        view = self.press("list")
+        self.assertEqual((view["rows"][3], view["selected"]), ("Tanker (0) (locked)", 3))
         self.assertEqual(self.discord.current, "2")
 
     def test_broken_settings_close_the_list_without_switching(self):
@@ -168,11 +198,11 @@ class ChannelListTest(TempDirTest):
     def test_counts_are_shown_and_refreshed(self):
         self.discord.people = {"1": 2, "3": 5}
         self.channel.upsert(member("7", "Me"))
-        self.assertEqual(self.press("list")["rows"], ["Lobby (2)", "Flight (1)", "Tanker (5)", "AFK (0)"])
+        self.assertEqual(self.press("list")["rows"], [BACK, "Lobby (2)", "Flight (1)", "Tanker (5)", "AFK (0)"])
 
         self.discord.people = {"1": 3}
         self.channel.upsert(member("8", "Viper"))
-        self.assertEqual(self.refresh()["rows"], ["Lobby (3)", "Flight (2)", "Tanker (0)", "AFK (0)"])
+        self.assertEqual(self.refresh()["rows"], [BACK, "Lobby (3)", "Flight (2)", "Tanker (0)", "AFK (0)"])
 
     def test_nothing_is_asked_before_the_interval_or_while_hidden(self):
         self.assertFalse(dcs_discord.refresh_list(self.discord, self.channel))
@@ -183,13 +213,13 @@ class ChannelListTest(TempDirTest):
         self.assertEqual(self.discord.asked, [])
 
     def test_only_rows_on_screen_are_counted(self):
-        self.patch("dcs_discord.MAX_LIST_ROWS", 2)
+        self.patch("dcs_discord.MAX_LIST_ROWS", 3)
         self.press("list")
         del self.discord.asked[:]
-        self.press("listNext")  # Tanker scrolls into view
-        self.assertEqual(self.discord.asked, ["3"])
-        self.press("listPrev")  # both rows on screen are already known
-        self.assertEqual(self.discord.asked, ["3"])
+        self.press("listNext")  # AFK scrolls into view
+        self.assertEqual(self.discord.asked, ["4"])
+        self.press("listPrev")  # the rows on screen are already known
+        self.assertEqual(self.discord.asked, ["4"])
 
     def test_a_channel_that_cannot_be_read_has_no_number(self):
         self.discord.unreadable = {"3"}
@@ -217,20 +247,86 @@ class ChannelListTest(TempDirTest):
         dcs_discord.follow(self.discord, self.channel)
         dcs_discord.load_server(self.discord, self.channel)
         view = self.press("list")
-        self.assertEqual((len(view["rows"]), view["selected"], view["current"]), (4, 1, None))
-        self.assertIsNone(self.press("listNext", "listJoin"))
+        self.assertEqual((len(view["rows"]), view["selected"], view["current"]), (5, 1, None))
+        self.assertIsNone(self.press("listNext", "listNext", "listJoin"))
         self.assertEqual((self.discord.current, self.channel.title), ("2", "Flight"))
 
-    def test_no_list_outside_voice_before_any_server_is_known(self):
+    def test_the_server_list_opens_before_any_server_is_known(self):
         self.discord.current = None
         self.channel = VoiceChannel()
         dcs_discord.follow(self.discord, self.channel)
-        self.assertIsNone(self.press("list"))
+        self.assertEqual(self.press("list"), {"rows": SERVERS, "selected": 1, "current": None})
 
-    def test_no_list_when_settings_leave_no_channel(self):
+    def test_the_server_list_opens_when_settings_leave_no_channel(self):
         self.leave_voice()
         self.config.write_text("[Server]\nskip_channels =\n    .*\n", encoding="utf-8")
+        self.assertEqual(self.press("list")["rows"], ["Server (unavailable)", "Wing", "Chat only"])
+
+    def test_the_back_key_and_the_back_row_open_the_server_list(self):
+        expected = {"rows": SERVERS, "selected": 1, "current": 1}
+        self.assertEqual(self.press("list", "listBack"), expected)
+        self.assertEqual(self.press("listBack"), expected)  # nothing further back
         self.assertIsNone(self.press("list"))
+        self.assertEqual(self.press("list", "listPrev", "listPrev", "listJoin"), expected)
+
+    def test_the_back_key_does_nothing_while_the_list_is_hidden(self):
+        self.assertIsNone(self.press("listBack"))
+
+    def test_a_channel_on_another_server_is_joined(self):
+        view = self.press("list", "listBack", "listNext", "listJoin")
+        self.assertEqual(view, {"rows": ["< Servers (Wing)", "Ramp (0)", "Range (0)"], "selected": 2,
+                                "current": None})
+        self.assertIsNone(self.press("listNext", "listJoin"))
+        self.assertEqual((self.discord.current, self.channel.title, self.channel.guild_id), ("12", "Range", "901"))
+        self.assertEqual(dcs_discord.load_last_server(), "901")
+
+    def test_a_refusal_on_another_server_closes_the_list(self):
+        self.start(refused={"11"})
+        self.assertIsNone(self.press("list", "listBack", "listNext", "listJoin", "listJoin"))
+        view = self.press("list", "listBack", "listNext", "listJoin")
+        self.assertEqual(view["rows"], ["< Servers (Wing)", "Ramp (0) (locked)", "Range (0)"])
+        self.assertEqual(self.discord.current, "2")
+
+    def test_a_browsed_list_stays_when_you_are_moved(self):
+        self.press("list", "listBack", "listNext", "listJoin")
+        self.discord.current = "3"
+        dcs_discord.follow(self.discord, self.channel)
+        dcs_discord.load_server(self.discord, self.channel)
+        self.assertEqual(self.refresh()["rows"][0], "< Servers (Wing)")
+
+    def test_your_own_list_closes_when_you_are_moved_to_another_server(self):
+        self.press("list")
+        self.discord.current = "11"
+        dcs_discord.follow(self.discord, self.channel)
+        dcs_discord.load_server(self.discord, self.channel)
+        self.assertIsNone(self.channel.picker)
+
+    def test_the_back_row_stays_after_a_voice_channel_event(self):
+        self.press("list")
+        dcs_discord.load_server(self.discord, self.channel)
+        self.assertEqual(self.channel.status()[-1]["rows"][0], BACK)
+
+    def test_a_server_without_voice_channels_is_marked(self):
+        view = self.press("list", "listBack", "listPrev", "listJoin")
+        self.assertEqual((view["rows"][2], view["selected"]), ("Chat only (unavailable)", 3))
+
+    def test_servers_are_filtered_but_keep_your_own(self):
+        self.config.write_text("[server_list]\nskip_servers =\n    Server\n    Chat.*\n", encoding="utf-8")
+        self.assertEqual(self.press("list", "listBack")["rows"], ["Server", "Wing"])
+        self.press("list")
+        self.config.write_text("[Server_List]\nallow_servers = Chat only\n", encoding="utf-8")
+        self.assertEqual(self.press("list", "listBack")["rows"], ["Server", "Chat only"])
+
+    def test_a_mistake_in_the_server_filter_closes_the_server_list(self):
+        self.config.write_text("[server_list]\nskip_channels = Wing\n", encoding="utf-8")
+        self.assertIsNone(self.press("list", "listBack"))
+
+    def test_the_server_list_is_not_polled(self):
+        self.press("list", "listBack")
+        del self.discord.asked[:]
+        self.assertFalse(dcs_discord.refresh_list(self.discord, self.channel))
+        self.press("listNext")
+        self.assertEqual(self.discord.asked, [])
 
 
 class DcsLinkTest(TempDirTest):
@@ -254,9 +350,9 @@ class DcsLinkTest(TempDirTest):
         self.assertIsNone(packet["list"])
 
         self.dcs.sendto(b"not json", bridge)
-        self.dcs.sendto(b'{"command": "next"}', bridge)
+        self.dcs.sendto(b'{"command": "listNext"}', bridge)
         select.select([self.link.socket], [], [], 5)
-        self.assertEqual(self.link.commands(), ["next"])
+        self.assertEqual(self.link.commands(), ["listNext"])
 
     def test_brightness_step_comes_from_settings(self):
         for line, step in (("", 5), ("brightness_step = 2  # fine", 2), ("brightness_step = 200", 5)):

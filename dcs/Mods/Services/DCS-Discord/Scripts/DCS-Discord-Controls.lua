@@ -14,15 +14,14 @@ local log = require('log')
 -- We made the numbers up. They're negative so that they can't be the same as one of DCS's own commands.
 local COMMANDS = {
     [-9301] = "toggleWindow",
-    [-9302] = "nextChannel",
-    [-9303] = "prevChannel",
-    [-9304] = "toggleList",
     [-9305] = "listPrev",
     [-9306] = "listNext",
     [-9307] = "listJoin",
     [-9308] = "brighter",
     [-9309] = "dimmer",
     [-9310] = "toggleColors",
+    [-9311] = "listBack",
+    [-9312] = "listLeave",
 }
 
 local PROFILE = 'DCS-Discord' -- also the name of our input layer

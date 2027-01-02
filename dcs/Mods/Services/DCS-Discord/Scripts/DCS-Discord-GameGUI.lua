@@ -19,7 +19,7 @@ local JSON         = loadfile("Scripts\\JSON.lua")()
 local MOD_FOLDER = lfs.writedir() .. [[Mods\Services\DCS-Discord\]]
 local X, Y       = 20, 200 -- starting position of the overlay
 local HEADER     = 20      -- height of the title bar in windowed mode
-local WIDTH      = 420 -- wide enough for two channel names on one line
+local WIDTH      = 420
 local ROW_HEIGHT = 20
 local MAX_ROWS   = 10 -- speakers
 local MAX_NOTICES = 5
@@ -39,7 +39,7 @@ local clearSkin, windowedSkin
 -- position of the names, brightness in percent and which color set is in use
 local config
 local windowed = false   -- true while the overlay has a title bar and can be dragged
-local nameSkin, noticeSkin, channelSkin, neighborSkin, listSkin
+local nameSkin, noticeSkin, channelSkin, listSkin
 local bridgeColors = {}  -- "primary" and "secondary" -> colors, as last received
 local colorsApplied      -- the colors and brightness now in use
 local brightnessStep = 5 -- percent per key press, until the bridge says what settings.ini has
@@ -53,7 +53,6 @@ local notices = {}   -- "name joined" / "name left" lines in the last packet
 local channel        -- "name (members)" of your voice channel, if you are in one
 local channelName    -- without the count, to notice a change of channel
 local changedAt      -- when that last happened
-local neighbors     -- "< previous | next >", shown for a while after a change
 local list           -- { rows, selected, current } while the channel list is shown
 local bridgeIp, bridgePort -- where packets come from, and so where commands go
 local lastSelf       -- your name, remembered so it can be hidden after you stop
@@ -142,8 +141,7 @@ local function applyColors()
     local colors = bridgeColors[config.use] or {}
     local default = colorStore.DEFAULTS[config.use]
     local key = config.brightness .. " " .. tostring(colorStore.shadow())
-    for _, name in ipairs({ "current_channel_color", "speaker_color", "prev_next_channel_color",
-        "channel_list_color" }) do
+    for _, name in ipairs({ "current_channel_color", "speaker_color", "channel_list_color" }) do
         key = key .. " " .. tostring(colors[name] or default[name])
     end
     if key == colorsApplied then
@@ -156,7 +154,6 @@ local function applyColors()
     end
     channelSkin = skin("channelTemplate", "current_channel_color")
     nameSkin = skin("nameTemplate", "speaker_color")
-    neighborSkin = skin("neighborTemplate", "prev_next_channel_color")
     listSkin = skin("listTemplate", "channel_list_color")
     noticeSkin = tinted(window.noticeTemplate, NOTICE_COLOR, NOTICE_COLOR)
     lastPaint = nil -- redraw
@@ -196,7 +193,7 @@ local function createWindow()
     box = window.Box
 
     applyColors()
-    for i = 1, 3 + MAX_LIST_ROWS + MAX_ROWS + MAX_NOTICES do
+    for i = 1, 2 + MAX_LIST_ROWS + MAX_ROWS + MAX_NOTICES do
         rows[i] = Static.new()
         box:insertWidget(rows[i])
     end
@@ -241,8 +238,6 @@ local function receive()
             end
             channelName = type(packet.channel) == "string" and packet.channel or nil
             notices = type(packet.notices) == "table" and packet.notices or {}
-            neighbors = type(packet.prev) == "string" and type(packet.next) == "string"
-                and "< " .. packet.prev .. "  |  " .. packet.next .. " >" or nil
             channel = type(packet.channel) == "string"
                 and packet.channel .. " (" .. tostring(packet.members) .. ")" or nil
             list = type(packet.list) == "table" and type(packet.list.rows) == "table" and packet.list or nil
@@ -258,7 +253,7 @@ local function receive()
     end
 
     if now - lastReceived > TIMEOUT then
-        speaking, myName, notices, channel, neighbors, list = {}, nil, {}, nil, nil, nil
+        speaking, myName, notices, channel, list = {}, nil, {}, nil, nil
     end
     for _, name in ipairs(speaking) do
         lastSpoke[name] = now
@@ -296,9 +291,6 @@ local function paint()
     end
     if option("enabled") and channel and (option("showChannel") or justChanged) then
         table.insert(lines, { channel, channelSkin })
-        if justChanged and neighbors and not list then
-            table.insert(lines, { neighbors, neighborSkin })
-        end
     end
     if option("enabled") and list then
         for i = 1, math.min(#list.rows, MAX_LIST_ROWS) do
@@ -386,16 +378,11 @@ controls.actions = {
     end,
     brighter = dim(1),
     dimmer = dim(-1),
-    toggleList = sendList("list"),
     listPrev = sendList("listPrev"),
     listNext = sendList("listNext"),
     listJoin = sendList("listJoin"),
-    nextChannel = function()
-        send("next")
-    end,
-    prevChannel = function()
-        send("prev")
-    end,
+    listBack = sendList("listBack"),
+    listLeave = sendList("listLeave"),
     toggleWindow = function()
         if option("enabled") then
             setWindowed(not windowed)

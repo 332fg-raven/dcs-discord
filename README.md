@@ -24,7 +24,7 @@ You need Windows, DCS World and the Discord desktop app.
 |---|---|
 | [Installation](doc/installation.md) | Installing, the tray app, starting with DCS, updating and removing |
 | [Overlay](doc/overlay.md) | What the overlay shows, its in-game options and how to move it |
-| [Voice channels](doc/channels.md) | Next and previous keys, the channel list, and which channels they include |
+| [Voice channels](doc/channels.md) | The channel and server list, and what it includes |
 | [Settings](doc/settings.md) | `settings.ini`: editor, colors, channel filters and the debug log |
 | [Discord connection](doc/discord.md) | How it logs in, where the token is and what gets logged |
 | [Troubleshooting](doc/troubleshooting.md) | What to check when something doesn't work |

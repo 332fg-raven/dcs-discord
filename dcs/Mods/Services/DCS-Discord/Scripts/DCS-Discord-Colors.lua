@@ -23,13 +23,11 @@ local Colors = {
         primary = {
             current_channel_color   = "ffff80",
             speaker_color           = "ffff00",
-            prev_next_channel_color = "bfbf00",
             channel_list_color      = "bfbf00",
         },
         secondary = {
             current_channel_color   = "80e080",
             speaker_color           = "00c000",
-            prev_next_channel_color = "009000",
             channel_list_color      = "009000",
         },
     },

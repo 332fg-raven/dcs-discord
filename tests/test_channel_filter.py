@@ -74,11 +74,23 @@ class ChannelFilterTest(TempDirTest):
         self.assertNotIn("off", text)
         self.assertEqual(channel_filter.load()["server"]["skip_channels"], ["AFK"])
 
+    def test_the_color_of_the_removed_previous_next_line_is_ignored(self):
+        self.config.write_text("[colors]\nprev_next_channel_color = #bfbf00  # set in DCS\n", encoding="utf-8")
+        self.assertEqual(channel_filter.load_colors(), (channel_filter.DEFAULT_COLORS, []))
+
+    def test_the_unused_color_is_taken_out_of_the_color_sections_only(self):
+        self.config.write_bytes(b"[colors]\r\nprev_next_channel_color = #bfbf00  # set in DCS\r\n"
+                                b"speaker_color = #ffff00\r\n;prev_next_channel_color = #000000\r\n"
+                                b"[Colors_Secondary]\r\nPrev_Next_Channel_Color=#009000\r\n")
+        channel_filter.remove_old_colors()
+        self.assertEqual(self.config.read_bytes(), b"[colors]\r\nspeaker_color = #ffff00\r\n"
+                         b";prev_next_channel_color = #000000\r\n[Colors_Secondary]\r\n")
+
     def test_the_picked_color_is_the_speakers_and_white_gives_blue(self):
         self.assertEqual(channel_filter.color_set("ffffff")["current_channel_color"], "879be1")
         self.assertEqual(channel_filter.color_set("ffff00"), channel_filter.DEFAULT_COLORS)
         self.assertEqual(list(channel_filter.color_set("00c000").values()),
-                         ["80e080", "00c000", "009000", "009000"])
+                         ["80e080", "00c000", "009000"])
 
     def test_a_broken_file_is_not_rewritten(self):
         self.write("not a settings file")

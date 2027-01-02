@@ -55,6 +55,10 @@ def manage_module(install, targets):
                         f"return [[{sys.executable}]]\n", encoding="utf-8")
                 if target not in known:
                     known.append(target)
+                backup = dcs_module.reset_bindings(Path(target))
+                if backup:
+                    log.show(f"The DCS-Discord keys have changed. Your saved bindings were moved to {backup}. "
+                             "Bind your keys again under Options > Controls > DCS-Discord.")
             else:
                 dcs_module.uninstall(Path(target))
         except OSError as error:

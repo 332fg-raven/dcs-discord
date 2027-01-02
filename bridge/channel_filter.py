@@ -1,4 +1,4 @@
-"""settings.ini: channels next/previous may visit, the overlay's colors and program options."""
+"""settings.ini: channels and servers to offer, the overlay's colors and program options."""
 
 import configparser
 import os
@@ -13,17 +13,21 @@ else:  # from source: a file in the current folder wins over the project's
     if not CONFIG.is_file():
         CONFIG = Path(__file__).resolve().parent.parent / "settings.ini"
 KEYS = ("allow_channels", "skip_channels")
-# The two color sets in settings.ini. Every other section is a server.
+# The two color sets in settings.ini, and the choice of servers for the channel list. Every other
+# section is a server.
 COLOR_SECTIONS = {"primary": "colors", "secondary": "colors_secondary"}
+SERVER_LIST = "server_list"
+SERVER_KEYS = ("allow_servers", "skip_servers")
 DEFAULT_COLORS = {  # the primary set: yellow
     "current_channel_color": "ffff80",
     "speaker_color": "ffff00",
-    "prev_next_channel_color": "bfbf00",
     "channel_list_color": "bfbf00",
 }
-WHITE_COLORS = ("879be1", "ffffff", "e0e0e0", "e0e0e0")  # for white, which has no lighter shade
+WHITE_COLORS = ("879be1", "ffffff", "e0e0e0")  # for white, which has no lighter shade
 SECONDARY_COLOR = "00c000"  # the secondary set starts as a dim green, for night
-DARK_COLORS = ("00008b", "000000", "202020", "202020")  # for black, which has no lighter or darker shade
+DARK_COLORS = ("00008b", "000000", "202020")  # for black, which has no lighter or darker shade
+# colored "< previous | next >", which is gone: ignored, and taken out of settings.ini
+OLD_COLORS = ("prev_next_channel_color",)
 SET_BY_DCS = "# set in DCS"  # marks the lines the app wrote, which it may replace
 COLOR = re.compile(r"#?([0-9a-fA-F]{6})(\s+[#;].*)?")  # RRGGBB, optional comment
 COMMENT = re.compile(r"(^|\s+)[#;].*")  # "# ..." or "; ..." after an entry
@@ -37,7 +41,7 @@ _options = (None, {})  # (when the file was changed, the options read then)
 
 
 def color_set(main):
-    """The four colors that go with the one picked in DCS, which is the speakers' color.
+    """The three colors that go with the one picked in DCS, which is the speakers' color.
 
     White gives blue and white. Otherwise your channel is lighter and the others darker.
     """
@@ -48,7 +52,7 @@ def color_set(main):
     parts = [int(main[i:i + 2], 16) for i in (0, 2, 4)]
     lighter = "".join(f"{(part + 256) // 2:02x}" for part in parts)
     darker = "".join(f"{int(part * 0.75 + 0.5):02x}" for part in parts)
-    return dict(zip(DEFAULT_COLORS, (lighter, main, darker, darker)))
+    return dict(zip(DEFAULT_COLORS, (lighter, main, darker)))
 
 
 def default_colors(which):
@@ -109,13 +113,28 @@ def load(path=None):
     parser = read(path)
     servers = {}
     for server in parser.sections() if parser else []:
-        if server.casefold() in COLOR_SECTIONS.values():
+        if server.casefold() in (*COLOR_SECTIONS.values(), SERVER_LIST):
             continue
         rules = parser[server]
         if set(rules) - set(KEYS):
             raise FilterError(f"{path.name}: [{server}] may only contain {' and '.join(KEYS)}")
         servers[server.casefold()] = {key: entries(rules.get(key, "")) for key in KEYS}
     return servers
+
+
+def load_server_rules(path=None):
+    """Which servers the channel list offers. No file or no section means all of them."""
+    path = path or CONFIG
+    parser = read(path)
+    found = {key: [] for key in SERVER_KEYS}
+    for section in parser.sections() if parser else []:
+        if section.casefold() != SERVER_LIST:
+            continue
+        if set(parser[section]) - set(SERVER_KEYS):
+            raise FilterError(f"{path.name}: [{section}] may only contain {' and '.join(SERVER_KEYS)}")
+        for key, value in parser[section].items():
+            found[key] += entries(value)
+    return found
 
 
 def load_colors(path=None, which="primary"):
@@ -131,6 +150,8 @@ def load_colors(path=None, which="primary"):
             continue
         for key, value in parser[section].items():
             match = COLOR.fullmatch(value.strip())
+            if key in OLD_COLORS:
+                continue
             if key not in colors:
                 problems.append(f"{path.name}: unknown color '{key}'")
             elif not match:
@@ -170,6 +191,23 @@ def save_colors(which, colors, path=None):
         start = len(lines)
     lines[start:start] = [f"{key} = #{value}  {SET_BY_DCS}" for key, value in colors.items()]
     write_lines(path, lines, text, encoding)
+
+
+def remove_old_colors(path=None):
+    """Take colors that are no longer used out of the color sections of settings.ini."""
+    path = path or CONFIG
+    read(path)  # raises for a broken file, which must not be rewritten
+    text, encoding = read_text(path)
+    lines, kept, inside = text.splitlines(), [], False
+    for line in lines:
+        header = SECTION.match(line)
+        if header:
+            inside = header.group(1).casefold() in COLOR_SECTIONS.values()
+        key, equals, _ = line.partition("=")
+        if not (inside and equals and key.strip().lower() in OLD_COLORS):
+            kept.append(line)
+    if kept != lines:
+        write_lines(path, kept, text, encoding)
 
 
 def save_text_shadow(on, path=None):
@@ -234,9 +272,15 @@ def matches(name, pattern):
 def allowed(servers, server, name):
     """allow_channels is applied first (if given), then skip_channels."""
     rules = servers.get((server or "").casefold())
-    if not rules:
-        return True
-    allow = rules["allow_channels"]
+    return not rules or passes(name, rules["allow_channels"], rules["skip_channels"])
+
+
+def server_allowed(rules, name):
+    """The same for [server_list]: allow_servers first, then skip_servers."""
+    return passes(name, rules["allow_servers"], rules["skip_servers"])
+
+
+def passes(name, allow, skip):
     if allow and not any(matches(name, p) for p in allow):
         return False
-    return not any(matches(name, p) for p in rules["skip_channels"])
+    return not any(matches(name, p) for p in skip)

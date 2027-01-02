@@ -1,5 +1,5 @@
 """Bridge: tells the DCS overlay who is speaking in your Discord voice channel,
-and switches channels when you press the keys bound in DCS."""
+and switches channels from the list shown there."""
 
 import argparse
 import ctypes
@@ -23,16 +23,16 @@ HEARTBEAT = 0.5  # seconds
 MAX_NAMES = 10
 MAX_NAME_LENGTH = 32
 MAX_CHANNEL_LENGTH = 26  # leaves room for the member count on one line
-MAX_NEIGHBOR_LENGTH = 24  # two of these share a line
 NOTICE_SECONDS = 5  # how long "joined" and "left" stay on screen
 MAX_NOTICES = 5
 VOICE_CHANNEL = 2  # Discord channel type
 JOIN_TIMEOUT = 5  # seconds to wait for Discord to move you
-STEPS = {"next": 1, "prev": -1}
 MAX_LIST_ROWS = 15  # must match the GameGUI script; longer channel lists scroll
 LIST_STEPS = {"listPrev": -1, "listNext": 1}
-LIST_COMMANDS = ("list", "listJoin", *LIST_STEPS)
+LIST_COMMANDS = ("list", "listJoin", "listBack", "listLeave", *LIST_STEPS)
 LIST_REFRESH = 1.0  # seconds between reading the people counts, while the list is shown
+LIST_IDLE = 10  # seconds without a key press before the list closes
+BACK = "back"  # stands for a channel id in the row that leads to the server list
 
 # Public client id of Discord's own StreamKit overlay, which needs no app registration.
 CLIENT_ID = "207646673902501888"
@@ -109,29 +109,34 @@ def save_last_server(guild_id):
         show(f"Could not remember the server for the channel list: {error}")
 
 
-class ChannelPicker:
-    """The channel list in the overlay: a server's channels and the one selected."""
+class Picker:
+    """A list in the overlay, and the row selected in it."""
 
-    def __init__(self, guild_id, entries, selected, locked=()):
-        self.guild_id = guild_id
-        self.entries = entries  # (channel id, name)
-        self.selected = selected  # channel id
-        self.locked = locked  # channel ids that have refused us
-        self.counts = {}  # channel id -> people there, or None if Discord would not say
-        self.refreshed = time.monotonic()
+    def __init__(self, entries, selected, browsing):
+        self.entries = entries  # (id, name)
+        self.selected = selected  # id
+        self.browsing = browsing  # chosen from the server list, so not tied to the server you are on
+        self.touch()
+
+    def touch(self):
+        """A list key was pressed."""
+        self.used = time.monotonic()
+
+    def idle(self):
+        return time.monotonic() - self.used >= LIST_IDLE
 
     def _index(self):
-        ids = [channel_id for channel_id, _ in self.entries]
+        ids = [item_id for item_id, _ in self.entries]
         return ids.index(self.selected) if self.selected in ids else 0
 
     def move(self, step):
         self.selected = self.entries[(self._index() + step) % len(self.entries)][0]
 
     def update(self, entries):
-        """Take a new list, staying near the old selection if that channel is gone."""
+        """Take a new list, staying near the old selection if that row is gone."""
         index = self._index()
         self.entries = entries
-        if self.selected not in [channel_id for channel_id, _ in entries]:
+        if self.selected not in [item_id for item_id, _ in entries]:
             self.selected = entries[min(index, len(entries) - 1)][0]
 
     def _start(self):
@@ -142,23 +147,48 @@ class ChannelPicker:
         start = self._start()
         return self.entries[start:start + MAX_LIST_ROWS]
 
-    def _row(self, channel_id, name, count):
-        people = "" if count is None else f" ({count})"
-        return name + people + (" (locked)" if channel_id in self.locked else "")
+    def _row(self, item_id, name, current, here):
+        return name
 
     def view(self, current, here=None):
         """The rows that fit, as sent to DCS. "selected" and "current" count from 1.
 
         "here" is the number of people in your channel, which is known without asking."""
         shown = self.shown()
-        ids = [channel_id for channel_id, _ in shown]
-        rows = [self._row(channel_id, name, here if channel_id == current else self.counts.get(channel_id))
-                for channel_id, name in shown]
+        ids = [item_id for item_id, _ in shown]
+        rows = [self._row(item_id, name, current, here) for item_id, name in shown]
         return {"rows": rows, "selected": self._index() - self._start() + 1,
                 "current": ids.index(current) + 1 if current in ids else None}
 
+
+class ChannelPicker(Picker):
+    """A server's voice channels, with the number of people in each."""
+
+    def __init__(self, guild_id, entries, selected, locked=(), browsing=False):
+        super().__init__(entries, selected, browsing)
+        self.guild_id = guild_id
+        self.locked = locked  # channel ids that have refused us
+        self.counts = {}  # channel id -> people there, or None if Discord would not say
+        self.refreshed = time.monotonic()
+
+    def _row(self, channel_id, name, current, here):
+        count = here if channel_id == current else self.counts.get(channel_id)
+        people = "" if count is None else f" ({count})"
+        return name + people + (" (locked)" if channel_id in self.locked else "")
+
     def until_refresh(self):
         return max(0.0, self.refreshed + LIST_REFRESH - time.monotonic())
+
+
+class ServerPicker(Picker):
+    """The servers you can pick channels from."""
+
+    def __init__(self, entries, selected):
+        super().__init__(entries, selected, browsing=True)
+        self.unavailable = set()  # server ids whose channels could not be listed
+
+    def _row(self, guild_id, name, current, here):
+        return name + (" (unavailable)" if guild_id in self.unavailable else "")
 
 
 class VoiceChannel:
@@ -177,7 +207,6 @@ class VoiceChannel:
     def join(self, channel_id, title=None, guild_id=None):
         self.channel_id = channel_id
         self.guild_id = guild_id
-        self.neighbors = (None, None)  # names that "previous" and "next" would go to
         self.title = (title or "Voice call")[:MAX_CHANNEL_LENGTH] if channel_id else None
         self.names = {}
         self.speaking = []  # user ids, in the order they started
@@ -185,7 +214,7 @@ class VoiceChannel:
 
     @property
     def list_guild_id(self):
-        """The server whose channels are listed: yours, or the last one while you are not in voice."""
+        """The server the list opens on: yours, or the last one while you are not in voice."""
         return self.guild_id if self.channel_id else self.last_guild_id
 
     def upsert(self, entry):
@@ -229,8 +258,12 @@ class VoiceChannel:
         """What to send to DCS, in the order of DcsLink.send's arguments."""
         others = [self.names.get(user_id, "?") for user_id in self.speaking if user_id != self.self_id]
         own = self.names.get(self.self_id, "?") if self.self_id in self.speaking else None
-        listing = self.picker.view(self.channel_id, len(self.names)) if self.picker else None
-        return others[:MAX_NAMES], own, self.notices(), self.title, len(self.names), self.neighbors, listing
+        listing = None
+        if isinstance(self.picker, ServerPicker):
+            listing = self.picker.view(self.guild_id)
+        elif self.picker:
+            listing = self.picker.view(self.channel_id, len(self.names))
+        return others[:MAX_NAMES], own, self.notices(), self.title, len(self.names), listing
 
 
 class Colors:
@@ -247,6 +280,12 @@ class Colors:
             stamp = None
         if stamp != self.stamp:
             self.stamp = stamp
+            try:
+                channel_filter.remove_old_colors()
+            except channel_filter.FilterError:
+                pass  # a broken file is reported below
+            except (OSError, UnicodeError) as error:
+                show(f"Could not remove an unused color from settings.ini: {error}")
             found = []
             for which in channel_filter.COLOR_SECTIONS:
                 self.values[which], problems = channel_filter.load_colors(which=which)
@@ -301,14 +340,12 @@ class DcsLink:
         self.last_names = []
         self.last_notices = []
 
-    def send(self, others, own=None, notices=(), channel=None, members=0, neighbors=(None, None),
-             listing=None):
+    def send(self, others, own=None, notices=(), channel=None, members=0, listing=None):
         notices = list(notices)
-        previous, following = neighbors
         colors = self.colors.current()
         packet = json.dumps(
             {"speaking": others, "self": own, "notices": notices, "channel": channel, "members": members,
-             "prev": previous, "next": following, "list": listing, "colors": colors["primary"],
+             "list": listing, "colors": colors["primary"],
              "secondaryColors": colors["secondary"], "brightnessStep": channel_filter.brightness_step(),
              "textShadow": channel_filter.text_shadow()},
             ensure_ascii=False,
@@ -411,33 +448,24 @@ def server_name(ipc, channel, guild_id):
     return channel.servers[guild_id]
 
 
-def destinations(channel, listed, filters, server, step):
-    """Ids and names that next (step 1) or previous (step -1) would try, in order."""
-    ids = [channel_id for channel_id, _ in listed]
-    if channel.channel_id not in ids:
-        return []
-    index = ids.index(channel.channel_id)
-    around = [listed[(index + step * offset) % len(ids)] for offset in range(1, len(ids))]
-    others = [(i, name) for i, name in around if channel_filter.allowed(filters, server, name)]
-    # Channels that refused before come last, in case you have been given access since.
-    return sorted(others, key=lambda item: item[0] in channel.locked)
-
-
-def neighbor(channel, listed, filters, server, step):
-    others = destinations(channel, listed, filters, server, step)
-    return others[0][1][:MAX_NEIGHBOR_LENGTH] if others else None
-
-
 def picker_entries(channel, listed, filters, server):
-    """The rows of the channel list: what next/previous visit, and always where you are."""
+    """The rows of the channel list: the channels settings.ini allows, and always where you are."""
     return [(channel_id, name[:MAX_CHANNEL_LENGTH])
             for channel_id, name in listed
             if channel_id == channel.channel_id or channel_filter.allowed(filters, server, name)]
 
 
+def back_row(server):
+    """The first row of a channel list, which also says whose channels these are."""
+    return BACK, f"< Servers ({server[:MAX_CHANNEL_LENGTH]})" if server else "< Servers"
+
+
 def load_server(ipc, channel):
-    """Read the channel list ahead of time, and say what next/previous will visit."""
-    picker, channel.picker = channel.picker, None  # closed unless it can be brought up to date
+    """Read the channel list ahead of time, and bring an open list of your server up to date."""
+    # A list of your own server is closed unless it can be brought up to date. One chosen from the
+    # server list stays, whatever server you are on.
+    browsed = channel.picker if channel.picker and channel.picker.browsing else None
+    picker, channel.picker = None if browsed else channel.picker, browsed
     if not channel.channel_id:
         if picker and picker.guild_id == channel.last_guild_id:
             channel.picker = picker  # stays open after leaving; the next refresh brings it up to date
@@ -456,15 +484,14 @@ def load_server(ipc, channel):
         return
     if filters and not server:
         return
-    channel.neighbors = tuple(neighbor(channel, listed, filters, server, step) for step in (-1, 1))
     if picker and picker.guild_id == channel.guild_id:
         entries = picker_entries(channel, listed, filters, server)
         if entries:
-            picker.update(entries)
+            picker.update([back_row(server), *entries])
             channel.picker = picker
     if first_visit:
         visited = [name for _, name in listed if channel_filter.allowed(filters, server, name)]
-        show(f"Server '{server}': next/previous visit {len(visited)} of {len(listed)} voice channels.")
+        show(f"Server '{server}': the channel list shows {len(visited)} of {len(listed)} voice channels.")
         if len(visited) < len(listed):
             show("  " + ", ".join(visited))
 
@@ -487,22 +514,9 @@ def try_join(ipc, channel_id):
     return False
 
 
-def server_channels(ipc, channel, refusal, listing=False):
-    """(channels, filters, server name) to choose from, or None after saying why there are none.
-
-    With "listing" you need not be in voice: the server you were last on will do."""
+def server_channels(ipc, channel, refusal, guild_id):
+    """(channels, filters, server name) to choose from, or None after saying why there are none."""
     from discord_rpc import DiscordError
-
-    if not channel.channel_id and not listing:
-        show(f"{refusal}: you are not in a voice channel.")
-        return None
-    guild_id = channel.list_guild_id
-    if not guild_id:
-        if channel.channel_id:
-            show(f"{refusal}: this is a direct call, not a server channel.")
-        else:
-            show(f"{refusal}: join a voice channel in Discord once, so that the server to list is known.")
-        return None
 
     try:
         filters = channel_filter.load()  # read on every press, so edits apply at once
@@ -514,9 +528,9 @@ def server_channels(ipc, channel, refusal, listing=False):
     try:
         listed = list_channels(ipc, channel, guild_id)
     except DiscordError as error:  # such as a server you have since left
-        show(f"{refusal}: could not read the server's channels ({error}). Join a voice channel in Discord.")
+        show(f"{refusal}: could not read the server's channels ({error}).")
         return None
-    if channel.channel_id and channel.channel_id not in [channel_id for channel_id, _ in listed]:
+    if guild_id == channel.guild_id and channel.channel_id not in [channel_id for channel_id, _ in listed]:
         show(f"{refusal}: your channel is not in the server's voice channel list.")
         return None
 
@@ -527,37 +541,44 @@ def server_channels(ipc, channel, refusal, listing=False):
     return listed, filters, server
 
 
-def list_entries(ipc, channel, refusal):
-    """The rows for the channel list, or None after saying why there are none."""
-    found = server_channels(ipc, channel, refusal, listing=True)
+def list_entries(ipc, channel, refusal, guild_id):
+    """The rows for a server's channel list, or None after saying why there are none."""
+    found = server_channels(ipc, channel, refusal, guild_id)
     if not found:
         return None
     entries = picker_entries(channel, *found)
     if not entries:
         show(f"{refusal}: settings.ini leaves no channel to list.")
+        return None
+    return [back_row(found[2]), *entries]
+
+
+def server_entries(ipc, channel, refusal):
+    """The rows for the server list, or None after saying why there are none."""
+    from discord_rpc import DiscordError
+
+    try:
+        rules = channel_filter.load_server_rules()
+    except channel_filter.FilterError as error:
+        show(f"{refusal}: {error}")
+        return None
+    try:
+        guilds = ipc.request("GET_GUILDS")["guilds"]
+    except DiscordError as error:
+        show(f"{refusal}: could not read your servers ({error}).")
+        return None
+
+    own = channel.guild_id or channel.last_guild_id  # always listed, like your channel
+    entries = []
+    for guild in guilds:
+        name = guild.get("name") or ""
+        if name:
+            channel.servers[guild["id"]] = name
+        if guild["id"] == own or channel_filter.server_allowed(rules, name):
+            entries.append((guild["id"], name[:MAX_CHANNEL_LENGTH]))
+    if not entries:
+        show(f"{refusal}: there is no server to list. Check [server_list] in settings.ini.")
     return entries or None
-
-
-def switch_channel(ipc, channel, step, link):
-    """Move to the next (step 1) or previous (step -1) voice channel that will let us in."""
-    found = server_channels(ipc, channel, "Not switching")
-    if not found:
-        return
-    listed, filters, server = found
-    others = [channel_id for channel_id, _ in destinations(channel, listed, filters, server, step)]
-    if not others:
-        show("Not switching: settings.ini leaves no other channel to go to.")
-        return
-    for target in others:
-        if try_join(ipc, target):
-            channel.locked.discard(target)
-            break
-        channel.locked.add(target)
-        link.send(*channel.status())  # keep the overlay alive during a long search
-    else:
-        show("Not switching: no other channel would let you in.")
-    follow(ipc, channel)
-    load_server(ipc, channel)  # neighbors of where we are now
 
 
 def member_counts(ipc, channel_ids):
@@ -578,48 +599,114 @@ def count_shown(ipc, channel, only_new=False):
     """Read the counts of the rows on screen, or only of those that have just scrolled into view."""
     picker = channel.picker
     wanted = [channel_id for channel_id, _ in picker.shown()
-              if channel_id != channel.channel_id and not (only_new and channel_id in picker.counts)]
+              if channel_id not in (BACK, channel.channel_id) and not (only_new and channel_id in picker.counts)]
     picker.counts.update(member_counts(ipc, wanted))
 
 
 def refresh_list(ipc, channel):
-    """Bring the open channel list and its counts up to date, if it is time. True if it was."""
-    if not channel.picker or channel.picker.until_refresh():
+    """Close a list left alone, or bring a channel list and its counts up to date if it is time.
+    True if what is shown may have changed."""
+    picker = channel.picker
+    if picker and picker.idle():  # the heartbeat wakes us often enough to notice
+        channel.picker = None
+        return True
+    if not isinstance(picker, ChannelPicker) or picker.until_refresh():
         return False
-    entries = list_entries(ipc, channel, "Channel list closed")
+    entries = list_entries(ipc, channel, "Channel list closed", picker.guild_id)
     if entries:
-        channel.picker.update(entries)
+        picker.update(entries)
         count_shown(ipc, channel)
-        channel.picker.refreshed = time.monotonic()
+        picker.refreshed = time.monotonic()
     else:
         channel.picker = None
     return True
 
 
-def list_command(ipc, channel, command):
-    """Show or hide the channel list, move in it, or join the selected channel."""
-    if command == "list":
-        if channel.picker:
+def open_channels(ipc, channel, guild_id, refusal, browsing=False):
+    """Show a server's channel list. False, leaving what is shown, if there is none."""
+    entries = list_entries(ipc, channel, refusal, guild_id)
+    if not entries:
+        return False
+    ids = [channel_id for channel_id, _ in entries]
+    if channel.channel_id in ids:
+        selected = channel.channel_id
+    elif channel.channel_id or browsing:
+        selected = ids[1]  # the row after "back"
+    else:
+        selected = BACK  # outside voice, so that pressing select twice does not join anything
+    channel.picker = ChannelPicker(guild_id, entries, selected, channel.locked, browsing)
+    count_shown(ipc, channel)
+    return True
+
+
+def open_servers(ipc, channel):
+    """Show the server list, or nothing if it cannot be made."""
+    entries = server_entries(ipc, channel, "No server list")
+    if not entries:
+        channel.picker = None
+        return
+    own = channel.guild_id or channel.last_guild_id
+    selected = own if own in [guild_id for guild_id, _ in entries] else entries[0][0]
+    channel.picker = ServerPicker(entries, selected)
+
+
+def list_command(ipc, channel, command, on_hide=lambda: None):
+    """Show or hide the list, move in it, go back to the servers, join what is selected or disconnect.
+
+    The select key, "listJoin", also shows a hidden list. "list" comes from older DCS modules."""
+    picker = channel.picker
+    if picker:
+        picker.touch()
+    if command == "list" or (command == "listJoin" and not picker):
+        if picker:
             channel.picker = None
             return
-        entries = list_entries(ipc, channel, "No channel list")
-        if entries:
-            selected = channel.channel_id or entries[0][0]
-            channel.picker = ChannelPicker(channel.list_guild_id, entries, selected, channel.locked)
-            count_shown(ipc, channel)
-    elif not channel.picker:
-        return  # these keys do nothing while the list is hidden
+        guild_id = channel.list_guild_id
+        if guild_id and open_channels(ipc, channel, guild_id, "No channel list"):
+            return
+        open_servers(ipc, channel)  # no server to start from, so let one be picked
+        if guild_id and channel.picker:
+            channel.picker.unavailable.add(guild_id)
+    elif not picker:
+        return  # the other keys do nothing while the list is hidden
     elif command in LIST_STEPS:
-        channel.picker.move(LIST_STEPS[command])
-        count_shown(ipc, channel, only_new=True)
+        picker.move(LIST_STEPS[command])
+        if isinstance(picker, ChannelPicker):
+            count_shown(ipc, channel, only_new=True)
+    elif command == "listBack":
+        if isinstance(picker, ChannelPicker):
+            open_servers(ipc, channel)
+    elif command == "listLeave":
+        if channel.channel_id:
+            channel.picker = None
+            on_hide()
+            leave_channel(ipc, channel)
     elif command == "listJoin":
-        join_selected(ipc, channel)
+        if isinstance(picker, ServerPicker):
+            if not open_channels(ipc, channel, picker.selected, "Server not opened", browsing=True):
+                picker.unavailable.add(picker.selected)
+        elif picker.selected == BACK:
+            open_servers(ipc, channel)
+        else:
+            join_selected(ipc, channel, on_hide)
 
 
-def join_selected(ipc, channel):
+def leave_channel(ipc, channel):
+    """Disconnect from voice."""
+    from discord_rpc import DiscordError
+
+    try:
+        ipc.request("SELECT_VOICE_CHANNEL", {"channel_id": None}, timeout=JOIN_TIMEOUT)
+    except (DiscordError, ConnectionError) as error:
+        show(f"Could not disconnect: {error}")
+    follow(ipc, channel)
+    load_server(ipc, channel)
+
+
+def join_selected(ipc, channel, on_hide):
     target = channel.picker.selected
     # read again, so that a changed settings.ini or a deleted channel is noticed
-    entries = list_entries(ipc, channel, "Not switching")
+    entries = list_entries(ipc, channel, "Not switching", channel.picker.guild_id)
     if not entries:
         channel.picker = None
         return
@@ -627,18 +714,18 @@ def join_selected(ipc, channel):
         channel.picker.update(entries)
         show("Not switching: that channel is no longer in the list.")
         return
+    channel.picker = None
     if target == channel.channel_id:
-        channel.picker = None
         return
+    on_hide()  # at once, as joining can take seconds
 
     if try_join(ipc, target):
         channel.locked.discard(target)
-        channel.picker = None
     else:
         channel.locked.add(target)
         show("Not switching: that channel would not let you in.")
     follow(ipc, channel)
-    load_server(ipc, channel)  # also marks a refused channel in the list
+    load_server(ipc, channel)
 
 
 def run_session(ipc, link, on_status=lambda text: None):
@@ -655,11 +742,8 @@ def run_session(ipc, link, on_status=lambda text: None):
 
     while True:
         for command in link.commands():
-            if command in STEPS:
-                switch_channel(ipc, channel, STEPS[command], link)
-                link.send(*channel.status())
-            elif command in LIST_COMMANDS:
-                list_command(ipc, channel, command)
+            if command in LIST_COMMANDS:
+                list_command(ipc, channel, command, lambda: link.send(*channel.status()))
                 link.send(*channel.status())
         message = ipc.poll()
         if message is None:
@@ -670,7 +754,7 @@ def run_session(ipc, link, on_status=lambda text: None):
                 link.send(*channel.status())
             # sleep until Discord or DCS has something for us, or the overlay wants a heartbeat
             timeout = link.until_heartbeat()
-            if channel.picker:
+            if isinstance(channel.picker, ChannelPicker):
                 timeout = min(timeout, channel.picker.until_refresh())
             ipc.wait(timeout, link.readable)
             continue
@@ -701,14 +785,14 @@ def run_demo(link):
         (["Overlord", "Viper 1-1"], "Me", ["Texaco joined"]),
         ([], None, ["Texaco left"]),
     ]
-    picker = ChannelPicker(None, [("1", "Demo tanker"), ("2", "Demo flight"), ("3", "Demo strike")], "2")
+    picker = ChannelPicker(None, [back_row("Demo server"), ("1", "Demo tanker"), ("2", "Demo flight"),
+                                  ("3", "Demo strike")], "2")
     picker.counts = {"1": 2, "3": 0}
     while True:
         for number, turn in enumerate(turns):
             for _ in range(4):
                 listing = picker.view("2", 4) if number >= 2 else None  # shown half of the time
-                link.send(*turn, channel="Demo flight", members=4, neighbors=("Demo tanker", "Demo strike"),
-                          listing=listing)
+                link.send(*turn, channel="Demo flight", members=4, listing=listing)
                 link.commands()  # only the colors matter here
                 time.sleep(HEARTBEAT)
             picker.move(1)

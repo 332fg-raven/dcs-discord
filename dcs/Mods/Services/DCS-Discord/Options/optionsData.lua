@@ -10,9 +10,9 @@ cdata = {
     DCSD_SECONDARY = _("Secondary color"),
     DCSD_SAMPLE = _("Sample text"),
     DCSD_PICK = _("Pick color"),
-    DCSD_COLORS = _("Type #rrggbb or pick a color. Bind a key to switch between the two."),
-    DCSD_KEYS_4 = _("Text brightness: bind the brighter and dimmer keys under Options > Controls > DCS-Discord."),
+    DCSD_COLORS = _("Type #rrggbb or pick a color. Left Windows + Right Alt + \\ switches between the two."),
+    DCSD_KEYS_4 = _("Text brightness: Left Windows + Right Alt + = is brighter, and with - dimmer."),
     DCSD_KEYS = _("A key switches between windowed and transparent mode. Default: Left Windows + Esc."),
     DCSD_KEYS_2 = _("Drag the window by its title bar to move the overlay. Change the key under Options > Controls > DCS-Discord."),
-    DCSD_KEYS_3 = _("Channel list: Left Windows + Right Alt + ` shows it, with PageUp / PageDown to choose and Home to join."),
+    DCSD_KEYS_3 = _("Channel list: Left Windows + Right Alt + Home opens it and selects, with PageUp / PageDown to move."),
 }

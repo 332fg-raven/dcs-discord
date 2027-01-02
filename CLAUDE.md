@@ -69,9 +69,9 @@ the one exception is the channel list's people counts (`refresh_list`), read onl
 The tray app runs this on a worker thread; only the Tk thread touches the window (`App.requests`).
 
 **UDP protocol.** JSON, one object per datagram.
-- Bridge to DCS: `speaking`, `self`, `notices`, `channel`, `members`, `prev`, `next`, `list`, `colors`,
+- Bridge to DCS: `speaking`, `self`, `notices`, `channel`, `members`, `list`, `colors`,
   `secondaryColors`, `brightnessStep`, `textShadow`.
-- DCS to bridge: `{"command": "next" | "prev" | "list" | "listPrev" | "listNext" | "listJoin"}`, sent
+- DCS to bridge: `{"command": "listPrev" | "listNext" | "listJoin" | "listBack" | "listLeave"}`, sent
   to the address the status came from.
 - DCS to bridge: `{"command": "colors", "primary", "secondary", "textShadow"}`, colors picked in DCS
   as `rrggbb` and the shadow checkbox, sent until the bridge reports them. `DcsLink.commands` handles
@@ -93,13 +93,16 @@ the bridge itself when no mission is running.
 **Key bindings.** DCS does not tell Lua when a plugin command fires, so `DCS-Discord-Controls.lua`
 builds its own input layer from the player's bindings.
 
-**Channel switching.** Order is Discord's position number. Refused channels are tried last. A join is
+**Channel switching.** Order is Discord's position number. Refused channels are marked `(locked)`. A join is
 confirmed by asking where we are, as a refusal may not be an error. If `settings.ini` is broken, do
 not switch at all.
 
-**Channel list.** The bridge owns it (`ChannelPicker`: entries, selection, open or closed) and sends only
-the rows that fit, as LuaSocket reads at most 8192 bytes. The overlay just draws them. Outside voice it
-lists the last server you were in (`last_server.txt` beside the login token).
+**Channel list.** The bridge owns it and sends only the rows that fit, as LuaSocket reads at most 8192
+bytes. The overlay just draws them. It has two levels: `ChannelPicker` (a server's channels, with a back row)
+and `ServerPicker` (`[server_list]` in settings.ini filters it). It opens on your server, or outside voice
+the last one you were in (`last_server.txt` beside the login token). A picker with `browsing` set was chosen
+from the server list and stays open when you are moved. `listJoin` also opens a hidden list, choosing a
+channel closes it before joining, and it closes itself after `LIST_IDLE` seconds without a key.
 
 **Settings.** `settings.ini` is in `%APPDATA%\DCS-Discord` for the installed app. From source it is the
 one in the current folder, else in the repository root (ignored by git). It is reread when used, so no restart. The shipped default,
@@ -109,6 +112,11 @@ one in the current folder, else in the repository root (ignored by git). It is r
 request; nothing installs without a click. It runs the new setup with `/SILENT /UPDATE=yes`, which
 closes the app, keeps to the folders in `dcs_folders.txt` and starts the app with `--updated`. Release
 asset names and `SHA256SUMS.txt` are read by installed apps, so don't rename them.
+
+**Saved bindings.** DCS saves only the player's changes, by command number, and merges them with the
+module's defaults, so adding or removing a command needs nothing. Raise `BINDINGS_VERSION` in
+`dcs_module.py` only when saved bindings would be wrong (a number reused, or a default that now clashes):
+installing then moves `Config/Input/DCS-Discord` to a `.bak` folder once.
 
 **Version.** `VERSION` is the only source. Installing writes `version.lua` into the module;
 `build.ps1` writes `version.txt` (number and commit) into the app; the `.iss` script reads `VERSION`.
@@ -122,7 +130,7 @@ setup, then falls back to the path in `app_path.lua`. An install from source has
 | Value | Places |
 |---|---|
 | Port 7788 | `ADDRESS` in `dcs_discord.py`, `PORT` in `DCS-Discord-Colors.lua` |
-| Command numbers -9301 to -9310 | `Input/*/default.lua`, `COMMANDS` in `DCS-Discord-Controls.lua` |
+| Command numbers -9301 to -9312 (no -9302 to -9304) | `Input/*/default.lua`, `COMMANDS` in `DCS-Discord-Controls.lua` |
 | An in-game option | `optionsDb.lua`, `options.dlg` (`<name>Checkbox`), `optionsData.lua` (label), `option("<name>")` |
 | Default colors | `default_colors` in `channel_filter.py`, `DEFAULTS` in `DCS-Discord-Colors.lua` |
 | Default brightness step | `DEFAULT_BRIGHTNESS_STEP` in `channel_filter.py`, `brightnessStep` in the GameGUI script |
